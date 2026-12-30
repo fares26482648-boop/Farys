@@ -10,9 +10,19 @@ const port = Number(process.env.PORT) || 3000;
 const host = "0.0.0.0";
 const indexPath = join(__dirname, "index.html");
 const cityPath = join(__dirname, "modern_city_block.glb");
+const egyptPath = join(__dirname, "egypt.js");
 
 const htmlBuffer = await readFile(indexPath);
 const htmlEtag = `"${createHash("sha1").update(htmlBuffer).digest("hex")}"`;
+
+let egyptBuffer = null;
+let egyptEtag = null;
+try {
+  egyptBuffer = await readFile(egyptPath);
+  egyptEtag = `"egypt-${createHash("sha1").update(egyptBuffer).digest("hex")}"`;
+} catch {
+  console.warn("egypt.js not found");
+}
 
 let cityMeta = null;
 try {
@@ -31,6 +41,31 @@ const server = createServer((req, res) => {
   if (url === "/favicon.ico") {
     res.writeHead(204);
     res.end();
+    return;
+  }
+
+  if (url === "/egypt.js") {
+    if (!egyptBuffer) {
+      res.writeHead(404);
+      res.end("Not found");
+      return;
+    }
+    if (req.headers["if-none-match"] === egyptEtag) {
+      res.writeHead(304, { ETag: egyptEtag });
+      res.end();
+      return;
+    }
+    res.writeHead(200, {
+      "Content-Type": "text/javascript; charset=utf-8",
+      "Content-Length": egyptBuffer.length,
+      "Cache-Control": "no-cache",
+      ETag: egyptEtag,
+    });
+    if (req.method === "HEAD") {
+      res.end();
+      return;
+    }
+    res.end(egyptBuffer);
     return;
   }
 
