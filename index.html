@@ -122,7 +122,8 @@ const MAX_ANISO=R.capabilities.getMaxAnisotropy();
 R.outputEncoding=T.sRGBEncoding;
 R.toneMapping=T.ACESFilmicToneMapping;
 R.toneMappingExposure=1.04;
-R.setPixelRatio(isSoftwareGl?1:Math.min(devicePixelRatio||1,LOW?1.5:2.0));
+let activePR=isSoftwareGl?1:Math.min(devicePixelRatio||1,LOW?1.25:1.5);
+R.setPixelRatio(activePR);
 R.setSize(innerWidth,innerHeight);
 R.shadowMap.enabled=!isSoftwareGl;
 R.shadowMap.type=T.PCFSoftShadowMap;
@@ -154,7 +155,7 @@ void main(){
 #include <encodings_fragment>
 }`
 });
-const sky=new T.Mesh(new T.SphereGeometry(520,48,32),skyMat);
+const sky=new T.Mesh(new T.SphereGeometry(520,32,16),skyMat);
 sky.frustumCulled=false;sky.renderOrder=-10;
 S.add(sky);
 
@@ -184,11 +185,11 @@ const hemi=new T.HemisphereLight(0xc8e4ff,0x6a6e74,0.68);
 S.add(hemi);
 const sun=new T.DirectionalLight(0xfff6e8,2.25);
 sun.castShadow=!isSoftwareGl;
-sun.shadow.mapSize.set(LOW?1024:2048,LOW?1024:2048);
-Object.assign(sun.shadow.camera,{left:-18,right:18,top:18,bottom:-18,near:1,far:120});
-sun.shadow.bias=-0.00035;
-sun.shadow.normalBias=0.04;
-sun.shadow.radius=1.8;
+sun.shadow.mapSize.set(1024,1024);
+Object.assign(sun.shadow.camera,{left:-12,right:12,top:12,bottom:-12,near:1,far:95});
+sun.shadow.bias=-0.0004;
+sun.shadow.normalBias=0.035;
+sun.shadow.radius=1.35;
 S.add(sun,sun.target);
 const rimLight=new T.DirectionalLight(0xd8ecff,0.55);rimLight.position.set(-22,14,-28);S.add(rimLight);
 
@@ -265,47 +266,57 @@ groundMat.onBeforeCompile=sh=>{
 
   // High-Speed Asphalt Straightaway (x in [-10..10], z in [-165..165])
   float inStr=(1.-smoothstep(9.8,10.0,abs(wp.x)))*(1.-smoothstep(168.,170.,abs(wp.y)));
-  vec3 asp=vec3(.048,.050,.055);
-  float strEdge=1.-smoothstep(.10,.10+dx,abs(abs(wp.x)-9.2));
-  float strDash=(1.-smoothstep(.10,.10+dx,abs(wp.x)))*(1.-smoothstep(.48-min(dz*.1,.2),.48,fract(wp.y*.08)));
-  asp=mix(asp,vec3(.90,.92,.95),strEdge*.9);
-  asp=mix(asp,vec3(.96,.68,.12),strDash*.9);
-  col=mix(col,asp,inStr);
-  rgh=mix(rgh,.62,inStr);
+  if(inStr>0.002){
+    vec3 asp=vec3(.072,.075,.082);
+    float strEdge=1.-smoothstep(.10,.10+dx,abs(abs(wp.x)-9.2));
+    float strDash=(1.-smoothstep(.10,.10+dx,abs(wp.x)))*(1.-smoothstep(.48-min(dz*.1,.2),.48,fract(wp.y*.08)));
+    asp=mix(asp,vec3(.90,.92,.95),strEdge*.9);
+    asp=mix(asp,vec3(.96,.68,.12),strDash*.9);
+    col=mix(col,asp,inStr);
+    rgh=mix(rgh,.64,inStr);
+  }
 
   // Slalom Lane Markings (x in [-28..-16], z in [16..156])
   float inSl=(1.-smoothstep(5.8,6.0,abs(wp.x+22.)))*(1.-smoothstep(69.,71.,abs(wp.y-86.)));
-  col=mix(col,vec3(.062,.066,.072),inSl);
-  rgh=mix(rgh,.66,inSl);
+  if(inSl>0.002){
+    col=mix(col,vec3(.082,.086,.094),inSl);
+    rgh=mix(rgh,.66,inSl);
+  }
 
   // Skid Pad / Drift Circle (centered at x=-85, z=0, R=38m)
   float dc=length(wp-vec2(-85.,0.));
   float inPad=1.-smoothstep(41.5,42.,dc);
-  vec3 padC=vec3(.052,.054,.059);
-  float ringW=max(fwidth(dc),.02);
-  float ringA=1.-smoothstep(.14,.14+ringW,abs(dc-14.));
-  float ringB=1.-smoothstep(.14,.14+ringW,abs(dc-26.));
-  float ringC=1.-smoothstep(.16,.16+ringW,abs(dc-38.));
-  padC=mix(padC,vec3(.92,.94,.96),(ringA+ringB)*.82);
-  padC=mix(padC,vec3(.96,.58,.12),ringC*.92);
-  col=mix(col,padC,inPad);
-  rgh=mix(rgh,.58,inPad);
+  if(inPad>0.002){
+    vec3 padC=vec3(.076,.079,.086);
+    float ringW=max(fwidth(dc),.02);
+    float ringA=1.-smoothstep(.14,.14+ringW,abs(dc-14.));
+    float ringB=1.-smoothstep(.14,.14+ringW,abs(dc-26.));
+    float ringC=1.-smoothstep(.16,.16+ringW,abs(dc-38.));
+    padC=mix(padC,vec3(.92,.94,.96),(ringA+ringB)*.82);
+    padC=mix(padC,vec3(.96,.58,.12),ringC*.92);
+    col=mix(col,padC,inPad);
+    rgh=mix(rgh,.60,inPad);
+  }
 
   // Suspension Bump Zone painted yellow warning border
   float inBump=(1.-smoothstep(6.8,7.0,abs(wp.x-20.)))*(1.-smoothstep(37.5,38.,abs(wp.y-52.)));
-  vec3 bCol=vec3(.08,.085,.095);
-  float bStripe=step(.5,fract((wp.x+wp.y)*0.85));
-  float bumpTop=smoothstep(.03,.12,h);
-  bCol=mix(bCol,mix(vec3(.12,.12,.14),vec3(.96,.72,.10),bStripe),bumpTop);
-  col=mix(col,bCol,inBump);
-  rgh=mix(rgh,.68,inBump);
+  if(inBump>0.002){
+    vec3 bCol=vec3(.09,.095,.105);
+    float bStripe=step(.5,fract((wp.x+wp.y)*0.85));
+    float bumpTop=smoothstep(.03,.12,h);
+    bCol=mix(bCol,mix(vec3(.12,.12,.14),vec3(.96,.72,.10),bStripe),bumpTop);
+    col=mix(col,bCol,inBump);
+    rgh=mix(rgh,.68,inBump);
+  }
 
   // Stunt Jump Ramp hazard stripes (x in [35..59])
   float inRamp=(1.-smoothstep(11.5,12.,abs(wp.x-47.)))*(1.-smoothstep(31.,32.,abs(wp.y-49.)));
-  float rampTop=smoothstep(.04,.22,h);
-  vec3 rCol=mix(vec3(.10,.11,.125),mix(vec3(.92,.36,.06),vec3(.18,.19,.21),step(.5,fract(wp.y*0.65))),rampTop);
-  col=mix(col,rCol,inRamp);
-  rgh=mix(rgh,.60,inRamp);
+  if(inRamp>0.002){
+    float rampTop=smoothstep(.04,.22,h);
+    vec3 rCol=mix(vec3(.10,.11,.125),mix(vec3(.92,.36,.06),vec3(.18,.19,.21),step(.5,fract(wp.y*0.65))),rampTop);
+    col=mix(col,rCol,inRamp);
+    rgh=mix(rgh,.60,inRamp);
+  }
 
   // Soft outer fade beyond test boundary
   float outer=smoothstep(188.,196.,max(abs(wp.x),abs(wp.y)));
@@ -318,7 +329,7 @@ groundMat.onBeforeCompile=sh=>{
 
 // High-resolution mesh covering the proving ground (flat areas + crisp sculpted bumps & ramps)
 {
-  const seg=isSoftwareGl?140:(LOW?180:280);
+  const seg=isSoftwareGl?100:(LOW?120:176);
   const g=new T.PlaneGeometry(420,420,seg,seg);
   g.rotateX(-Math.PI/2);
   const p=g.attributes.position;
@@ -354,6 +365,7 @@ groundMat.onBeforeCompile=sh=>{
     dummy.position.set(x,0,z);dummy.rotation.set(0,0,0);dummy.scale.setScalar(1);dummy.updateMatrix();
     cones.setMatrixAt(i,dummy.matrix);bases.setMatrixAt(i,dummy.matrix);bands.setMatrixAt(i,dummy.matrix);
   }
+  cones.computeBoundingSphere();bases.computeBoundingSphere();bands.computeBoundingSphere();
   cones.castShadow=true;cones.receiveShadow=true;
   S.add(cones,bases,bands);
 
@@ -436,7 +448,7 @@ function teleport(name){
   car.position.set(t.x,H(t.x,t.z)+1.4,t.z);
   car.quaternion.setFromAxisAngle(V(0,1,0),t.yaw);
   vel.set(0,0,0);om.set(0,0,0);
-  wheels.forEach(w=>{w.w=0;w.c=.15;w.last=null});
+  wheels.forEach(w=>{w.w=0;w.c=.15;w.hasLast=false;w.uvLen=0;w.skidFade=0;w.lastAlpha=0});
   gearN=1;rpm=800;steer=0;
 }
 
@@ -516,7 +528,7 @@ function step(dt){
       w.w+=dt*(drv-fx*w.R)/7/(1+dt*w.R*w.R*stiff/(7*ref));
       w.slip=Math.abs(sx*.12);w.skid=s;w.p.set(_wp.x,gy,_wp.z);
     }else{w.w+=dt*drv/7;w.w*=1-.3*dt;w.skid=0;w.slip=Math.max(0,(w.w*w.R-vf)/20)}
-    let bt=br*4800;if(br&&w.slip>.2&&sp>3)bt*=.35;
+    let bt=br*5200;if(br&&w.slip>.30&&sp>3)bt*=.42;
     if(keys.Space&&!w.front)bt=12000;
     if(!th&&!br&&sp<1)bt=1500;
     const dw=bt*dt/7;w.w=Math.abs(w.w)<=dw?0:w.w-Math.sign(w.w)*dw;
@@ -557,41 +569,176 @@ function crash(power){
 }
 function repair(){damage=0}
 
-// Zero-lag partial-buffer tire marks
-const SK=LOW?1500:3500,skp=new Float32Array(SK*18),skc=new Float32Array(SK*18),skg=new T.BufferGeometry();let ski=0;
-const skPosAttr=new T.BufferAttribute(skp,3),skColAttr=new T.BufferAttribute(skc,3);
-skPosAttr.setUsage(T.DynamicDrawUsage);skColAttr.setUsage(T.DynamicDrawUsage);
-skg.setAttribute('position',skPosAttr);skg.setAttribute('color',skColAttr);
-{const m=new T.Mesh(skg,new T.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:.36,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}));m.frustumCulled=false;S.add(m)}
-const _ms=V(),_mp=V(),_mA=V(),_mB=V(),_mC=V(),_mD=V();
-let skDirtyMin=1e9,skDirtyMax=-1;
-function mark(w){
-  if(!w.N||vel.length()<1||w.skid<1.3){w.last=null;return}
-  _ms.set(1,0,0).applyQuaternion(car.quaternion).multiplyScalar(.19);
-  _mp.set(w.p.x,H(w.p.x,w.p.z)+.028,w.p.z);
-  const l=w.last,d=l?l.distanceTo(_mp):9;if(d<.32)return;
-  if(d<2){
-    _mA.copy(l).add(_ms);_mB.copy(l).sub(_ms);_mC.copy(_mp).add(_ms);_mD.copy(_mp).sub(_ms);
-    const base=ski*18;
-    skp[base]=_mA.x;skp[base+1]=_mA.y;skp[base+2]=_mA.z;
-    skp[base+3]=_mB.x;skp[base+4]=_mB.y;skp[base+5]=_mB.z;
-    skp[base+6]=_mC.x;skp[base+7]=_mC.y;skp[base+8]=_mC.z;
-    skp[base+9]=_mB.x;skp[base+10]=_mB.y;skp[base+11]=_mB.z;
-    skp[base+12]=_mD.x;skp[base+13]=_mD.y;skp[base+14]=_mD.z;
-    skp[base+15]=_mC.x;skp[base+16]=_mC.y;skp[base+17]=_mC.z;
-    for(let i=0;i<18;i+=3){skc[base+i]=.01;skc[base+i+1]=.01;skc[base+i+2]=.01}
-    if(base<skDirtyMin)skDirtyMin=base;
-    if(base+18>skDirtyMax)skDirtyMax=base+18;
-    ski=(ski+1)%SK;
+// Realistic Continuous Treaded Rubber Brake Skid Marks (Zero-GC, Partial GPU Upload)
+const skidTex=(()=>{
+  const W=256,Ht=512,c=document.createElement('canvas');c.width=W;c.height=Ht;
+  const g=c.getContext('2d');
+  g.clearRect(0,0,W,Ht);
+  // Subtle heated rubber base film with feathered edges
+  const bg=g.createLinearGradient(0,0,W,0);
+  bg.addColorStop(0,'rgba(8,8,10,0)');
+  bg.addColorStop(0.08,'rgba(6,6,8,0.42)');
+  bg.addColorStop(0.22,'rgba(4,4,6,0.72)');
+  bg.addColorStop(0.50,'rgba(10,10,12,0.50)');
+  bg.addColorStop(0.78,'rgba(4,4,6,0.72)');
+  bg.addColorStop(0.92,'rgba(6,6,8,0.42)');
+  bg.addColorStop(1,'rgba(8,8,10,0)');
+  g.fillStyle=bg;g.fillRect(0,0,W,Ht);
+  // Deep longitudinal Raptor all-terrain contact ribs (4 heavy rubber bands separated by clean channels)
+  const ribs=[[18,34,0.88],[62,48,0.96],[146,48,0.96],[204,34,0.88]];
+  ribs.forEach(([x,w,op])=>{
+    const rg=g.createLinearGradient(x,0,x+w,0);
+    rg.addColorStop(0,`rgba(2,2,3,${op*0.45})`);
+    rg.addColorStop(0.25,`rgba(2,2,3,${op})`);
+    rg.addColorStop(0.75,`rgba(2,2,3,${op})`);
+    rg.addColorStop(1,`rgba(2,2,3,${op*0.45})`);
+    g.fillStyle=rg;g.fillRect(x,0,w,Ht);
+  });
+  // Clear main water-evacuation tread grooves slightly so crisp tread lines appear on the road
+  g.globalCompositeOperation='destination-out';
+  [[52,9],[112,32],[195,9]].forEach(([x,w])=>{
+    const gg=g.createLinearGradient(x,0,x+w,0);
+    gg.addColorStop(0,'rgba(0,0,0,0)');
+    gg.addColorStop(0.35,'rgba(0,0,0,0.68)');
+    gg.addColorStop(0.65,'rgba(0,0,0,0.68)');
+    gg.addColorStop(1,'rgba(0,0,0,0)');
+    g.fillStyle=gg;g.fillRect(x,0,w,Ht);
+  });
+  g.globalCompositeOperation='source-over';
+  // Staggered off-road shoulder lug streaks & micro rubber smear grain (deterministic, seamless vertically)
+  let seed=4242;const rnd=()=>{seed=(seed*1664525+1013904223)|0;return(seed>>>0)/4294967296};
+  for(let y=0;y<Ht;y+=16){
+    g.fillStyle=`rgba(3,3,4,${0.32+rnd()*0.28})`;
+    g.fillRect(8+rnd()*6,y+1,18,10);
+    g.fillRect(W-26-rnd()*6,y+7,18,10);
   }
-  if(!w.last)w.last=_mp.clone();else w.last.copy(_mp);
+  for(let i=0;i<180;i++){
+    const sx=14+rnd()*(W-28),sy=rnd()*Ht,sw=1+rnd()*3.5,sh=18+rnd()*65;
+    g.fillStyle=rnd()>0.22?`rgba(2,2,3,${0.12+rnd()*0.22})`:`rgba(38,40,44,${0.10+rnd()*0.10})`;
+    g.fillRect(sx,sy,sw,sh);
+    if(sy+sh>Ht)g.fillRect(sx,sy-Ht,sw,sh);
+  }
+  const t=new T.CanvasTexture(c);
+  t.wrapS=T.ClampToEdgeWrapping;t.wrapT=T.RepeatWrapping;
+  t.anisotropy=MAX_ANISO;t.encoding=T.sRGBEncoding;
+  return t;
+})();
+
+const SK=LOW?2000:4000;
+const skp=new Float32Array(SK*18),skuv=new Float32Array(SK*12),ska=new Float32Array(SK*6);
+const skg=new T.BufferGeometry();
+let ski=0,skCount=0;
+const skPosAttr=new T.BufferAttribute(skp,3);
+const skUvAttr=new T.BufferAttribute(skuv,2);
+const skAlpAttr=new T.BufferAttribute(ska,1);
+skPosAttr.setUsage(T.DynamicDrawUsage);skUvAttr.setUsage(T.DynamicDrawUsage);skAlpAttr.setUsage(T.DynamicDrawUsage);
+skg.setAttribute('position',skPosAttr);skg.setAttribute('uv',skUvAttr);skg.setAttribute('aAlpha',skAlpAttr);
+skg.setDrawRange(0,0);
+const skMat=new T.ShaderMaterial({
+  transparent:true,depthWrite:false,side:T.DoubleSide,
+  polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4,
+  uniforms:{uMap:{value:skidTex}},
+  vertexShader:`attribute float aAlpha;
+varying vec2 vUv;
+varying float vA;
+varying float vDist;
+void main(){
+  vUv=uv;
+  vA=aAlpha;
+  vec4 mv=modelViewMatrix*vec4(position,1.);
+  vDist=-mv.z;
+  gl_Position=projectionMatrix*mv;
+}`,
+  fragmentShader:`uniform sampler2D uMap;
+varying vec2 vUv;
+varying float vA;
+varying float vDist;
+void main(){
+  vec4 tex=texture2D(uMap,vUv);
+  float fogF=1.-smoothstep(160.,420.,vDist);
+  float a=tex.a*vA*fogF;
+  if(a<0.01)discard;
+  gl_FragColor=vec4(tex.rgb,a);
+#include <encodings_fragment>
+}`
+});
+{const m=new T.Mesh(skg,skMat);m.frustumCulled=false;m.renderOrder=1;S.add(m)}
+
+const _mp=V(),_mn=V(),_mDir=V(),_mSide=V(),_mA=V(),_mB=V();
+let skMinV=1e9,skMaxV=-1;
+function mark(w,spd,braking,handbrake,dt){
+  const isLock=handbrake&&!w.front&&spd>1.2;
+  const isHardBr=braking&&spd>3.2&&w.N>2200;
+  const active=w.N>0&&spd>1.0&&(w.skid>1.08||isLock||isHardBr);
+  if(!active){
+    w.skidFade=Math.max(0,w.skidFade-dt*7.5);
+    if(w.skidFade<0.02){w.hasLast=false;w.skidFade=0;w.lastAlpha=0;return}
+  }else{
+    const baseI=isLock?0.92:(isHardBr?cl(0.48+spd*0.014,0.48,0.88):cl((w.skid-1.05)*0.48,0.22,0.86));
+    w.skidFade+=(baseI-w.skidFade)*Math.min(1,dt*14);
+  }
+  const wx=w.p.x,wz=w.p.z;
+  const gy=H(wx,wz);
+  _mp.set(wx,gy+0.020,wz);
+  if(!w.hasLast){
+    w.last.copy(_mp);
+    w.uvLen=0;
+    w.lastAlpha=0;
+    _mSide.set(1,0,0).applyQuaternion(car.quaternion).multiplyScalar(w.front?0.19:0.215);
+    w.lastA.copy(_mp).add(_mSide);
+    w.lastB.copy(_mp).sub(_mSide);
+    w.hasLast=true;
+    return;
+  }
+  _mDir.subVectors(_mp,w.last);
+  const d=_mDir.length();
+  if(d<0.18)return;
+  if(d>2.4){w.hasLast=false;w.lastAlpha=0;return}
+  _mn.set(H(wx-0.25,wz)-H(wx+0.25,wz),0.5,H(wx,wz-0.25)-H(wx,wz+0.25)).normalize();
+  _mSide.crossVectors(_mDir,_mn);
+  const sl=_mSide.length();
+  if(sl<1e-4)_mSide.set(1,0,0).applyQuaternion(car.quaternion);
+  else _mSide.divideScalar(sl);
+  _mSide.multiplyScalar(w.front?0.19:0.215);
+  _mA.copy(_mp).add(_mSide);
+  _mB.copy(_mp).sub(_mSide);
+  const uv0=w.uvLen*0.58;
+  w.uvLen+=d;
+  const uv1=w.uvLen*0.58;
+  const a0=w.lastAlpha,a1=w.skidFade;
+  const vBase=ski*6,pBase=vBase*3,uBase=vBase*2;
+  skp[pBase]=w.lastA.x;skp[pBase+1]=w.lastA.y;skp[pBase+2]=w.lastA.z;
+  skp[pBase+3]=w.lastB.x;skp[pBase+4]=w.lastB.y;skp[pBase+5]=w.lastB.z;
+  skp[pBase+6]=_mA.x;skp[pBase+7]=_mA.y;skp[pBase+8]=_mA.z;
+  skp[pBase+9]=w.lastB.x;skp[pBase+10]=w.lastB.y;skp[pBase+11]=w.lastB.z;
+  skp[pBase+12]=_mB.x;skp[pBase+13]=_mB.y;skp[pBase+14]=_mB.z;
+  skp[pBase+15]=_mA.x;skp[pBase+16]=_mA.y;skp[pBase+17]=_mA.z;
+  skuv[uBase]=0;skuv[uBase+1]=uv0;
+  skuv[uBase+2]=1;skuv[uBase+3]=uv0;
+  skuv[uBase+4]=0;skuv[uBase+5]=uv1;
+  skuv[uBase+6]=1;skuv[uBase+7]=uv0;
+  skuv[uBase+8]=1;skuv[uBase+9]=uv1;
+  skuv[uBase+10]=0;skuv[uBase+11]=uv1;
+  ska[vBase]=a0;ska[vBase+1]=a0;ska[vBase+2]=a1;
+  ska[vBase+3]=a0;ska[vBase+4]=a1;ska[vBase+5]=a1;
+  if(vBase<skMinV)skMinV=vBase;
+  if(vBase+6>skMaxV)skMaxV=vBase+6;
+  ski=(ski+1)%SK;
+  if(skCount<SK)skCount++;
+  w.last.copy(_mp);
+  w.lastA.copy(_mA);
+  w.lastB.copy(_mB);
+  w.lastAlpha=a1;
 }
 function flushMarks(){
-  if(skDirtyMax<=skDirtyMin)return;
-  skPosAttr.updateRange.offset=skDirtyMin;skPosAttr.updateRange.count=skDirtyMax-skDirtyMin;
-  skColAttr.updateRange.offset=skDirtyMin;skColAttr.updateRange.count=skDirtyMax-skDirtyMin;
-  skPosAttr.needsUpdate=true;skColAttr.needsUpdate=true;
-  skDirtyMin=1e9;skDirtyMax=-1;
+  if(skMaxV<=skMinV)return;
+  const countV=skMaxV-skMinV;
+  skPosAttr.updateRange.offset=skMinV*3;skPosAttr.updateRange.count=countV*3;
+  skUvAttr.updateRange.offset=skMinV*2;skUvAttr.updateRange.count=countV*2;
+  skAlpAttr.updateRange.offset=skMinV;skAlpAttr.updateRange.count=countV;
+  skPosAttr.needsUpdate=true;skUvAttr.needsUpdate=true;skAlpAttr.needsUpdate=true;
+  skg.setDrawRange(0,skCount*6);
+  skMinV=1e9;skMaxV=-1;
 }
 
 // Smooth contact shadow + 4 per-wheel AO discs
@@ -737,7 +884,16 @@ async function load(){
   let bb=box();model.scale.setScalar(5.9/(bb.max.z-bb.min.z));bb=box();
   const c=bb.getCenter(V());
   model.position.set(-c.x,-bb.min.y-COM,-c.z);
-  model.traverse(o=>{if(o.isMesh){o.castShadow=o.receiveShadow=true;upgradeCarMaterial(o)}});
+  const NO_CAST=new Set(['Int_T','Leather_Int','costuras','Metal_Int','INT_Plastic','RaptorINT_cloth','Cabin_C','Dashb','RaptorMETAL_ENG','RaptorENG_Plastic','RaptorENG_T','Raptorcaalb','Raptordummy_material_3_024','Logo','Logo_D','Window','Light_glass','mirror']);
+  const NO_RECV=new Set(['Window','Light_glass','mirror','Dashb','Int_T','Logo','Logo_D']);
+  model.traverse(o=>{
+    if(o.isMesh){
+      upgradeCarMaterial(o);
+      const mName=(o.material&&o.material.name)||'';
+      o.castShadow=!NO_CAST.has(mName);
+      o.receiveShadow=!NO_RECV.has(mName);
+    }
+  });
   car.add(model);car.updateMatrixWorld(true);
 
   // Keep original factory brake caliper material & texture from GLB
@@ -794,7 +950,7 @@ async function load(){
     wheelMeshes.forEach(o=>{if(new T.Box3().setFromObject(o).getCenter(V()).distanceTo(p.c)<p.R)spin.attach(o)});
     calip.forEach(o=>{const q=new T.Box3().setFromObject(o).getCenter(V());if(q.distanceTo(p.c)<p.R)hub.attach(o)});
     const x0=M*9.81/4/K,L=.34;
-    return{i,hub,spin,R:p.R,L,front:i<2,w:0,c:x0,N:0,slip:0,skid:0,p:V(),mount:p.c.clone().setY(p.c.y+L-x0),rest:p.c.y};
+    return{i,hub,spin,R:p.R,L,front:i<2,w:0,c:x0,N:0,slip:0,skid:0,p:V(),mount:p.c.clone().setY(p.c.y+L-x0),rest:p.c.y,last:V(),lastA:V(),lastB:V(),hasLast:false,uvLen:0,skidFade:0,lastAlpha:0};
   });
   car.add(cabin);
   teleport('start');
@@ -827,19 +983,27 @@ syncUI();
 
 addEventListener('resize',()=>{
   cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();
-  R.setPixelRatio(isSoftwareGl?1:Math.min(devicePixelRatio||1,LOW?1.5:2.0));
+  activePR=isSoftwareGl?1:Math.min(devicePixelRatio||1,LOW?1.25:1.5);
+  R.setPixelRatio(activePR);
   R.setSize(innerWidth,innerHeight);
 });
 
-// ---------- Render Loop (Zero GC, Smooth 60 FPS) ----------
-const clock=new T.Clock();let acc=0,frame=0,lastFov=50;
+// ---------- Render Loop (Zero GC, Butter-Smooth Adaptive Pacing) ----------
+const clock=new T.Clock();let acc=0,frame=0,lastFov=50,emaMs=8.5,slowFrames=0;
 const local=(x,y,z)=>_lv1.set(x,y,z).applyQuaternion(car.quaternion).add(car.position);
 function tick(){
-  const raw=clock.getDelta(),dt=Math.min(raw,0.033);
+  const raw=clock.getDelta(),dt=Math.min(raw,0.025);
   if(ready){
-    acc=Math.min(acc+dt,4/120);
+    if(!isSoftwareGl&&raw>0&&raw<0.1){
+      emaMs=emaMs*0.92+(raw*1000)*0.08;
+      if(emaMs>21.5&&activePR>1.05){
+        if(++slowFrames>45){slowFrames=0;activePR=Math.max(1.0,activePR-0.25);R.setPixelRatio(activePR);R.setSize(innerWidth,innerHeight)}
+      }else slowFrames=0;
+    }
+    acc=Math.min(acc+dt,3/120);
     while(acc>=1/120){step(1/120);acc-=1/120}
-    const braking=Boolean(keys.KeyS||keys.ArrowDown||keys.Space);
+    const handbrake=Boolean(keys.Space);
+    const braking=Boolean(keys.KeyS||keys.ArrowDown||handbrake);
     syncCarLights(braking);
     const spd=vel.length();
     const gy=H(car.position.x,car.position.z);
@@ -856,7 +1020,7 @@ function tick(){
         const wa=wheelAO[w.i];wa.visible=w.N>0;
         if(w.N>0){wa.position.set(w.p.x,w.p.y+.025,w.p.z);wa.rotation.y=carYaw+(w.front?steer:0)}
       }
-      mark(w);
+      mark(w,spd,braking,handbrake,dt);
     }
     flushMarks();
     _cfwd.set(0,0,1).applyQuaternion(car.quaternion).setY(0).normalize();
@@ -883,7 +1047,7 @@ function tick(){
     }
     if(shake>0.0005){shake*=Math.exp(-6*dt);cam.position.x+=(Math.random()-.5)*shake;cam.position.y+=(Math.random()-.5)*shake}else shake=0;
     const targetFov=(camMode===1?68:50)+Math.min(spd*0.14,7);
-    if(Math.abs(targetFov-lastFov)>0.05){lastFov=targetFov;cam.fov=targetFov;cam.updateProjectionMatrix()}
+    if(Math.abs(targetFov-lastFov)>0.12){lastFov+=(targetFov-lastFov)*Math.min(1,dt*10);cam.fov=lastFov;cam.updateProjectionMatrix()}
     sun.target.position.set(Math.round(car.position.x*8)/8,Math.round(car.position.y*8)/8,Math.round(car.position.z*8)/8);
     sun.position.copy(sun.target.position).addScaledVector(sunDir,55);
     if(ac){const q=rpm/60*4;osc.frequency.value=q/2;osc2.frequency.value=q/4+1;filt.frequency.value=300+rpm*.25;gain.gain.value=(keys.KeyW||keys.ArrowUp)?.085:.04}
