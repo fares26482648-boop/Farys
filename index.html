@@ -153,7 +153,7 @@ void main(){
   // Ground bounce hemisphere (crucial for realistic car under-reflections)
   if(d.y<0.)c=mix(uHor,vec3(.26,.16,.09),smoothstep(0.,.35,-d.y));
   gl_FragColor=vec4(c,1.);
-  #include <encodings_fragment>
+#include <encodings_fragment>
 }`;
 
 const MESA_FS=`uniform vec3 sd,uFogCol,uSunTint,uAmbTint;uniform float haze;uniform sampler2D nt;varying vec3 vW,vN;
@@ -172,10 +172,11 @@ void main(){
   c*=uAmbTint+uSunTint*(ndl*.85+wrap*.32);
   c=mix(c,uFogCol,haze+(1.-haze)*.38*(1.-smoothstep(-6.,28.,vW.y)));
   gl_FragColor=vec4(c,1.);
-  #include <encodings_fragment>
+#include <encodings_fragment>
 }`;
 
-const GROUND_HEAD=`uniform sampler2D nt;uniform vec3 uSunDir;varying vec3 vW;float gRough;vec3 gBump;`;
+const GROUND_HEAD=`uniform sampler2D nt;uniform vec3 uSunDir;varying vec3 vW;float gRough;vec3 gBump;
+`;
 const GROUND_COLOR=`
   vec2 wp=vW.xz;
   float dist=length(vViewPosition);
@@ -209,7 +210,7 @@ const GROUND_COLOR=`
   asp*=1.-.26*wear;
   // Crisp anti-aliased shoulder white lines and warm amber dashed centerlines
   float edge=1.-smoothstep(.085,.085+aa,abs(ad-5.25));
-  float dashes=(1.-smoothstep(.085,.085+aa,ad))*smoothstep(.50,.50-max(fwidth(an*23.873),.008),fract(an*23.873));
+  float dashes=(1.-smoothstep(.085,.085+aa,ad))*(1.-smoothstep(.50-max(fwidth(an*23.873),.008),.50,fract(an*23.873)));
   float paintWear=smoothstep(.16,.44,fine.r+.14);
   asp=mix(asp,vec3(.74,.69,.56),edge*paintWear);
   asp=mix(asp,vec3(.88,.54,.08),dashes*paintWear);
@@ -227,14 +228,15 @@ const GROUND_COLOR=`
   gBump=mix(sandB,aspB,paved);
 
   // Ultra-subtle sunlit sand quartz glint in close foreground (no shimmering noise)
-  vec3 viewD=normalize(vViewPosition);
   float sparkle=pow(max(grain.r*fine.r,0.),14.)*nearFade*(1.-paved);
   col+=vec3(.55,.45,.30)*sparkle*.12;
   diffuseColor.rgb=col;
 `;
 
 const DUST_VS=`attribute float age;uniform float h;varying float va,vs;void main(){va=age;vs=fract(position.x*7.31+position.z*3.17);vec4 mv=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mv;gl_PointSize=min((.55+age*3.0)*h*projectionMatrix[1][1]*.5/max(-mv.z,.1),h*.42);}`;
-const DUST_FS=`uniform sampler2D nt;uniform vec3 uDustLit,uDustShd;varying float va,vs;void main(){vec2 q=gl_PointCoord-.5;float n=texture2D(nt,gl_PointCoord*.35+vs).r;float a=smoothstep(.49,.06,length(q)+(n-.5)*.28)*(1.-va)*smoothstep(0.,.09,va)*.26;if(a<.004)discard;gl_FragColor=vec4(mix(uDustShd,uDustLit,clamp(.62-q.y+(n-.5)*.35,0.,1.)),a);#include <encodings_fragment>}`;
+const DUST_FS=`uniform sampler2D nt;uniform vec3 uDustLit,uDustShd;varying float va,vs;void main(){vec2 q=gl_PointCoord-.5;float n=texture2D(nt,gl_PointCoord*.35+vs).r;float a=(1.-smoothstep(.06,.49,length(q)+(n-.5)*.28))*(1.-va)*smoothstep(0.,.09,va)*.26;if(a<.004)discard;gl_FragColor=vec4(mix(uDustShd,uDustLit,clamp(.62-q.y+(n-.5)*.35,0.,1.)),a);
+#include <encodings_fragment>
+}`;
 
 const POST_VS=`varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 const BRIGHT_FS=`uniform sampler2D t;uniform vec2 px;varying vec2 u;void main(){
@@ -552,7 +554,7 @@ function scatter(mesh,count,minRoad,fn){
 
 // Checkpoint: a clean luminous column of light, nothing solid
 const gates=[...Array(8)].map((_,i)=>{const a=i*Math.PI/4;return V(Math.cos(a)*trackR(a),0,Math.sin(a)*trackR(a))});
-const ring=new T.Mesh(new T.CylinderGeometry(6,6,14,64,1,true),new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,fog:false,vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 u;void main(){float a=pow(1.-u.y,3.)*.24+smoothstep(.022,0.,abs(u.y-.02))*.72;gl_FragColor=vec4(vec3(1.,.45,.10)*a,a);\n#include <encodings_fragment>\n}'}));
+const ring=new T.Mesh(new T.CylinderGeometry(6,6,14,64,1,true),new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,fog:false,vertexShader:'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 u;void main(){float a=pow(1.-u.y,3.)*.24+(1.-smoothstep(0.,.022,abs(u.y-.02)))*.72;gl_FragColor=vec4(vec3(1.,.45,.10)*a,a);\n#include <encodings_fragment>\n}'}));
 ring.geometry.translate(0,4,0);S.add(ring);
 let gate=1,lapT=0,best=0;
 function setGate(){const g=gates[gate];ring.position.set(g.x,0,g.z)}
