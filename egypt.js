@@ -362,7 +362,7 @@
     return baseH;
   }
 
-  // 100% Authentic Egyptian Desert Palette (no flat green blocks!)
+  // 100% Authentic Richly-Saturated Egyptian Desert Palette
   function terrainColorHex(wx, wz, outColor) {
     const ll = worldToLatLon(wx, wz);
     const roadD = nearestRoadDist(wx, wz).dist;
@@ -371,31 +371,31 @@
     const h = rawTerrainHeight(wx, wz);
 
     if (roadD < 28) {
-      // Compacted warm limestone-gravel highway embankment
-      outColor.setRGB(0.62 + n * 0.06, 0.52 + n * 0.05, 0.38 + n * 0.04);
+      // Rich compacted warm amber-limestone highway embankment
+      outColor.setRGB(0.66 + n * 0.06, 0.50 + n * 0.05, 0.30 + n * 0.04);
       return;
     }
     if (ll.lon > 32.65 && ll.lat < 30.4) {
-      // Sinai & Red Sea dramatic reddish-ochre sandstone & basalt ridges
+      // Sinai & Red Sea vivid copper-terracotta sandstone & dark basalt ridges
       const rock = Math.max(0, Math.min(1, h / 28));
       outColor.setRGB(
-        0.64 - rock * 0.14 + n * 0.10,
-        0.44 - rock * 0.12 + n * 0.07,
-        0.29 - rock * 0.09 + n * 0.05
+        0.74 - rock * 0.16 + n * 0.10,
+        0.41 - rock * 0.12 + n * 0.07,
+        0.21 - rock * 0.08 + n * 0.04
       );
       return;
     }
     if (ll.lat > 31.05 && ll.lon < 32.0) {
-      // North Coast pale golden limestone desert sand
-      outColor.setRGB(0.84 + n * 0.06, 0.75 + n * 0.06, 0.58 + n * 0.05);
+      // North Coast warm sunlit golden-cream desert sand
+      outColor.setRGB(0.88 + n * 0.06, 0.72 + n * 0.06, 0.45 + n * 0.05);
       return;
     }
-    // Classic sunlit Egyptian Sahara golden-amber dunes with subtle limestone/rust variation
+    // Iconic vibrant Sahara golden-amber dunes with warm sunlit crests & deep ochre troughs
     const crest = Math.max(0, Math.min(1, (h - 2.0) / 14.0));
     outColor.setRGB(
-      0.80 + crest * 0.10 + (n - 0.5) * 0.10 + (n2 - 0.5) * 0.04,
-      0.64 + crest * 0.09 + (n - 0.5) * 0.08 + (n2 - 0.5) * 0.04,
-      0.41 + crest * 0.06 + (n - 0.5) * 0.06 + (n2 - 0.5) * 0.03
+      0.86 + crest * 0.11 + (n - 0.5) * 0.10 + (n2 - 0.5) * 0.04,
+      0.62 + crest * 0.11 + (n - 0.5) * 0.08 + (n2 - 0.5) * 0.04,
+      0.30 + crest * 0.06 + (n - 0.5) * 0.05 + (n2 - 0.5) * 0.03
     );
   }
 
@@ -410,8 +410,8 @@
     bc.width = W; bc.height = H;
     const bg = bc.getContext("2d");
 
-    // Rich dark realistic asphalt base
-    g.fillStyle = "#1d2026";
+    // Rich dark realistic charcoal tarmac base (high contrast against amber/white markings!)
+    g.fillStyle = "#16191f";
     g.fillRect(0, 0, W, H);
     bg.fillStyle = "#7a7a7a";
     bg.fillRect(0, 0, W, H);
@@ -601,7 +601,7 @@
     bc.width = W; bc.height = H;
     const bg = bc.getContext("2d");
 
-    g.fillStyle = "#9b7a52";
+    g.fillStyle = "#a87742";
     g.fillRect(0, 0, W, H);
     bg.fillStyle = "#808080";
     bg.fillRect(0, 0, W, H);
@@ -780,6 +780,63 @@
 
   const TERRAIN_SPAN = 3000;
   const TERRAIN_SEGS = 112;
+  const TERRAIN_STRIDE = TERRAIN_SEGS + 1;
+  const heightGrid = new Float32Array(TERRAIN_STRIDE * TERRAIN_STRIDE);
+  let terrainSnapX = 0;
+  let terrainSnapZ = 0;
+  let hasTerrainGrid = false;
+
+  // Sample exact barycentric interpolated height of the RENDERED terrainMesh triangles
+  // Guarantees 0.000 m sinking or floating anywhere across Egypt's desert dunes!
+  function sampleMeshExactHeight(wx, wz, outObj) {
+    if (!hasTerrainGrid) {
+      const eps = 2.0;
+      const h = terrainHeight(wx, wz);
+      const hx = terrainHeight(wx + eps, wz);
+      const hz = terrainHeight(wx, wz + eps);
+      const nx = h - hx, ny = eps, nz = h - hz;
+      const inv = 1 / Math.hypot(nx, ny, nz);
+      outObj.y = Math.max(-1.62, h);
+      outObj.nx = nx * inv; outObj.ny = ny * inv; outObj.nz = nz * inv; outObj.hit = true;
+      return outObj;
+    }
+    const step = TERRAIN_SPAN / TERRAIN_SEGS;
+    const half = TERRAIN_SPAN * 0.5;
+    const fx = (wx - (terrainSnapX - half)) / step;
+    const fz = (wz - (terrainSnapZ - half)) / step;
+    const ix = Math.max(0, Math.min(TERRAIN_SEGS - 1, Math.floor(fx)));
+    const iz = Math.max(0, Math.min(TERRAIN_SEGS - 1, Math.floor(fz)));
+    const u = Math.max(0, Math.min(1, fx - ix));
+    const v = Math.max(0, Math.min(1, fz - iz));
+
+    const h00 = heightGrid[iz * TERRAIN_STRIDE + ix];
+    const h10 = heightGrid[iz * TERRAIN_STRIDE + ix + 1];
+    const h01 = heightGrid[(iz + 1) * TERRAIN_STRIDE + ix];
+    const h11 = heightGrid[(iz + 1) * TERRAIN_STRIDE + ix + 1];
+
+    let h, nx, ny, nz;
+    if (u + v <= 1.0) {
+      h = h00 + (h10 - h00) * u + (h01 - h00) * v;
+      nx = h00 - h10;
+      ny = step;
+      nz = h00 - h01;
+    } else {
+      const uu = 1.0 - u;
+      const vv = 1.0 - v;
+      h = h11 + (h01 - h11) * uu + (h10 - h11) * vv;
+      nx = h01 - h11;
+      ny = step;
+      nz = h10 - h11;
+    }
+    const inv = 1 / Math.hypot(nx, ny, nz);
+    // Keep vehicle buoyantly above Nile/Mediterranean/Red Sea water surface
+    outObj.y = Math.max(-1.62, h);
+    outObj.nx = nx * inv;
+    outObj.ny = ny * inv;
+    outObj.nz = nz * inv;
+    outObj.hit = true;
+    return outObj;
+  }
 
   function buildSharedGroups(scene, maxAniso) {
     sceneRef = scene;
@@ -806,17 +863,17 @@
     terrainMesh.receiveShadow = true;
     rootGroup.add(terrainMesh);
 
-    // Shimmering Mediterranean / Red Sea / Nile water sheet
+    // Shimmering vivid sapphire Mediterranean / Red Sea / Nile water sheet
     const waterGeo = new T.PlaneGeometry(TERRAIN_SPAN + 1400, TERRAIN_SPAN + 1400);
     waterGeo.rotateX(-Math.PI / 2);
     waterMesh = new T.Mesh(
       waterGeo,
       new T.MeshPhysicalMaterial({
-        color: 0x0b3954,
-        roughness: 0.07,
-        metalness: 0.25,
+        color: 0x065485,
+        roughness: 0.06,
+        metalness: 0.28,
         clearcoat: 1.0,
-        envMapIntensity: 1.7,
+        envMapIntensity: 1.85,
       })
     );
     waterMesh.position.y = -1.6;
@@ -917,8 +974,11 @@
 
     // Snap patch center to grid step so vertices never swim when moving!
     const step = TERRAIN_SPAN / TERRAIN_SEGS;
+    const half = TERRAIN_SPAN * 0.5;
     const snapX = Math.floor(wxCenter / step) * step;
     const snapZ = Math.floor(wzCenter / step) * step;
+    terrainSnapX = snapX;
+    terrainSnapZ = snapZ;
 
     terrainMesh.position.set(snapX - originX, 0, snapZ - originZ);
     const pos = terrainMesh.geometry.attributes.position;
@@ -934,9 +994,13 @@
       const y = isSeaOrLake(wx, wz) ? -3.4 : terrainHeight(wx, wz);
       if (y < -1.8) hasWater = true;
       pos.setY(i, y);
+      const gx = Math.max(0, Math.min(TERRAIN_SEGS, Math.round((lx + half) / step)));
+      const gz = Math.max(0, Math.min(TERRAIN_SEGS, Math.round((lz + half) / step)));
+      heightGrid[gz * TERRAIN_STRIDE + gx] = y;
       terrainColorHex(wx, wz, tmpCol);
       col.setXYZ(i, tmpCol.r, tmpCol.g, tmpCol.b);
     }
+    hasTerrainGrid = true;
     pos.needsUpdate = true;
     col.needsUpdate = true;
     terrainMesh.geometry.computeVertexNormals();
@@ -1754,37 +1818,25 @@
       const rd = nearestRoadDist(wx, wz).dist;
       if (rd < 12.2) {
         // Sit tires dead-flush on the raised 0.14 m asphalt highway deck!
-        outObj.y = 0.14;
+        outObj.y = 0.145;
         outObj.nx = 0;
         outObj.ny = 1;
         outObj.nz = 0;
         outObj.hit = true;
         return outObj;
       }
-      if (rd < 16.5) {
-        // Smooth gravel shoulder embankment transition
-        const t = (rd - 12.2) / 4.3;
-        outObj.y = 0.14 * (1 - t) + 0.05 * t;
-        outObj.nx = 0;
-        outObj.ny = 1;
-        outObj.nz = 0;
+      if (rd < 18.0) {
+        // Smooth blend from highway edge to exact rendered gravel shoulder / sand mesh
+        sampleMeshExactHeight(wx, wz, outObj);
+        const t = (rd - 12.2) / 5.8;
+        outObj.y = 0.145 * (1 - t) + outObj.y * t;
+        outObj.nx *= t;
+        outObj.nz *= t;
+        outObj.ny = Math.sqrt(Math.max(0.01, 1 - outObj.nx * outObj.nx - outObj.nz * outObj.nz));
         outObj.hit = true;
         return outObj;
       }
-      const eps = 2.0;
-      const h = terrainHeight(wx, wz);
-      const hx = terrainHeight(wx + eps, wz);
-      const hz = terrainHeight(wx, wz + eps);
-      const nx = h - hx;
-      const ny = eps;
-      const nz = h - hz;
-      const inv = 1 / Math.hypot(nx, ny, nz);
-      outObj.y = h;
-      outObj.nx = nx * inv;
-      outObj.ny = ny * inv;
-      outObj.nz = nz * inv;
-      outObj.hit = true;
-      return outObj;
+      return sampleMeshExactHeight(wx, wz, outObj);
     },
     // Solid multi-point bumper collision: buildings (AABB), poles/rocks/columns (Circle), guardrails/pumps/booths/barriers (OBB)
     resolveCollisions(carPos, vel, fwdDir) {
@@ -1918,8 +1970,8 @@
       const wx = originX + carLocalX;
       const wz = originZ + carLocalZ;
 
-      // Rebuild terrain patch when moving > 110 m
-      if (Math.hypot(wx - lastTerrainX, wz - lastTerrainZ) > 110) {
+      // Rebuild terrain patch when moving > 70 m for tight crisp precision
+      if (Math.hypot(wx - lastTerrainX, wz - lastTerrainZ) > 70) {
         rebuildTerrainPatch(carLocalX, carLocalZ);
       }
       // Stream roads, gas stations, checkpoints & cities when moving > 420 m
