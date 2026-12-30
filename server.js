@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,9 +9,21 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT) || 3000;
 const host = "0.0.0.0";
 const indexPath = join(__dirname, "index.html");
+const cityPath = join(__dirname, "modern_city_block.glb");
 
 const htmlBuffer = await readFile(indexPath);
-const etag = `"${createHash("sha1").update(htmlBuffer).digest("hex")}"`;
+const htmlEtag = `"${createHash("sha1").update(htmlBuffer).digest("hex")}"`;
+
+let cityMeta = null;
+try {
+  const st = await stat(cityPath);
+  cityMeta = {
+    size: st.size,
+    etag: `"city-${st.size}-${Math.floor(st.mtimeMs)}"`,
+  };
+} catch {
+  console.warn("modern_city_block.glb not found");
+}
 
 const server = createServer((req, res) => {
   const url = (req.url || "/").split("?")[0];
@@ -21,8 +34,33 @@ const server = createServer((req, res) => {
     return;
   }
 
-  if (req.headers["if-none-match"] === etag) {
-    res.writeHead(304, { ETag: etag });
+  if (url === "/modern_city_block.glb") {
+    if (!cityMeta) {
+      res.writeHead(404);
+      res.end("Not found");
+      return;
+    }
+    if (req.headers["if-none-match"] === cityMeta.etag) {
+      res.writeHead(304, { ETag: cityMeta.etag });
+      res.end();
+      return;
+    }
+    res.writeHead(200, {
+      "Content-Type": "model/gltf-binary",
+      "Content-Length": cityMeta.size,
+      "Cache-Control": "public, max-age=3600",
+      ETag: cityMeta.etag,
+    });
+    if (req.method === "HEAD") {
+      res.end();
+      return;
+    }
+    createReadStream(cityPath).pipe(res);
+    return;
+  }
+
+  if (req.headers["if-none-match"] === htmlEtag) {
+    res.writeHead(304, { ETag: htmlEtag });
     res.end();
     return;
   }
@@ -31,7 +69,7 @@ const server = createServer((req, res) => {
     "Content-Type": "text/html; charset=utf-8",
     "Content-Length": htmlBuffer.length,
     "Cache-Control": "no-cache",
-    ETag: etag,
+    ETag: htmlEtag,
   });
 
   if (req.method === "HEAD") {
