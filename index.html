@@ -1982,11 +1982,11 @@ function tick(){
       _clook.copy(car.position);_clook.y+=0.35;cam.lookAt(_clook);
     }
     if(shake>0.0005){shake*=Math.exp(-6*dt);cam.position.x+=(Math.random()-.5)*shake;cam.position.y+=(Math.random()-.5)*shake}else shake=0;
+    const boostingNow=Boolean((keys.ShiftLeft||keys.ShiftRight)&&(keys.KeyW||keys.ArrowUp)&&gearN>0);
     const targetFov=(camMode===1?68:50)+Math.min(spd*0.14,7)+(boostingNow?5.5:0);
     if(Math.abs(targetFov-lastFov)>0.12){lastFov+=(targetFov-lastFov)*Math.min(1,dt*10);cam.fov=lastFov;cam.updateProjectionMatrix()}
     sun.target.position.set(Math.round(car.position.x*4)/4,Math.round(car.position.y*4)/4,Math.round(car.position.z*4)/4);
     sun.position.copy(sun.target.position).addScaledVector(sunDir,75);
-    const boostingNow=Boolean((keys.ShiftLeft||keys.ShiftRight)&&(keys.KeyW||keys.ArrowUp)&&gearN>0);
     if(window._boostFlames&&window._flameMat){
       const flOn=boostingNow&&spd>1.5;
       window._flameMat.opacity=flOn?(0.68+Math.random()*0.28):0;
