@@ -315,130 +315,279 @@
     return false;
   }
 
-  // Continuous biome-aware terrain height (world meters)
+  // Continuous sculpted Egyptian desert terrain height (world meters)
   function rawTerrainHeight(wx, wz) {
     const ll = worldToLatLon(wx, wz);
-    const nileD = nearestNileDist(wx, wz);
 
-    // Flat fertile Nile Valley corridor
-    if (nileD < 14000) {
-      return (vnoise(wx * 0.0008, wz * 0.0008) - 0.5) * 1.4;
-    }
-
-    // Coastal plains near Mediterranean
-    if (ll.lat > 30.85 && ll.lon < 32.5) {
-      return (vnoise(wx * 0.0012, wz * 0.0012) - 0.5) * 2.5 + 0.4;
-    }
-
-    // Rugged Sinai & Red Sea Mountains
-    const isMountain = (ll.lon > 32.7 && ll.lat < 30.4) || (ll.lon > 33.0 && ll.lat < 28.0);
+    // Rugged Sinai & Red Sea Mountains (sharp craggy ridges)
+    const isMountain = (ll.lon > 32.65 && ll.lat < 30.5) || (ll.lon > 33.0 && ll.lat < 28.4);
     if (isMountain) {
-      const m1 = vnoise(wx * 0.00045, wz * 0.00045);
-      const m2 = vnoise(wx * 0.0014, wz * 0.0014);
-      return m1 * m1 * 38 + m2 * 8 - 2;
+      const m1 = vnoise(wx * 0.00048, wz * 0.00048);
+      const m2 = 1.0 - Math.abs(vnoise(wx * 0.0016, wz * 0.0016) * 2.0 - 1.0);
+      const m3 = vnoise(wx * 0.0042, wz * 0.0042);
+      return m1 * m1 * 56 + m2 * 18 + m3 * 4 - 2.0;
     }
 
-    // Sahara Desert undulating sand dunes
-    const d1 = vnoise(wx * 0.00075, wz * 0.00075);
-    const d2 = Math.sin(wx * 0.0042 + wz * 0.0021) * 0.5 + 0.5;
-    return d1 * 12 + d2 * 3.8 - 2.0;
+    // Iconic windswept Sahara Desert dunes with crisp crests (entire Egypt desert!)
+    const warpX = wx + (vnoise(wx * 0.0006, wz * 0.0006) - 0.5) * 420;
+    const warpZ = wz + (vnoise(wx * 0.0006 + 19.3, wz * 0.0006 + 7.1) - 0.5) * 420;
+    const duneRidge = 1.0 - Math.abs(Math.sin(warpX * 0.0046 + warpZ * 0.0024));
+    const duneSharp = Math.pow(duneRidge, 1.65);
+    const broad = vnoise(wx * 0.00072, wz * 0.00072);
+    const fine = vnoise(wx * 0.0048, wz * 0.0048);
+    // Slightly gentler rolling sand dunes close to coastal north & Nile banks
+    const nileD = nearestNileDist(wx, wz);
+    const coastalScale = ll.lat > 31.0 && ll.lon < 32.2 ? 0.45 : (nileD < 6000 ? 0.35 : 1.0);
+    return (broad * 13.5 + duneSharp * 8.5 + fine * 1.4 - 2.2) * coastalScale;
   }
 
   function terrainHeight(wx, wz) {
     const roadInfo = nearestRoadDist(wx, wz);
     const baseH = rawTerrainHeight(wx, wz);
-    // Flatten smoothly under all highways & governorate plazas
-    if (roadInfo.dist < 18) return 0.05;
-    if (roadInfo.dist < 62) {
-      const t = (roadInfo.dist - 18) / 44;
+    // Crisp flat roadbed embankment directly beneath highways (zero z-fighting)
+    if (roadInfo.dist < 17) return 0.0;
+    if (roadInfo.dist < 64) {
+      const t = (roadInfo.dist - 17) / 47;
       const s = t * t * (3 - 2 * t);
-      return 0.05 * (1 - s) + baseH * s;
+      return baseH * s;
     }
     // Flatten around governorate centers
     const ng = getNearestGov(wx, wz);
-    if (ng.dist < 260) return 0.05;
-    if (ng.dist < 420) {
-      const t = (ng.dist - 260) / 160;
+    if (ng.dist < 260) return 0.0;
+    if (ng.dist < 440) {
+      const t = (ng.dist - 260) / 180;
       const s = t * t * (3 - 2 * t);
-      return 0.05 * (1 - s) + baseH * s;
+      return baseH * s;
     }
     return baseH;
   }
 
+  // 100% Authentic Egyptian Desert Palette (no flat green blocks!)
   function terrainColorHex(wx, wz, outColor) {
     const ll = worldToLatLon(wx, wz);
-    const nileD = nearestNileDist(wx, wz);
     const roadD = nearestRoadDist(wx, wz).dist;
-    const n = vnoise(wx * 0.003, wz * 0.003);
+    const n = vnoise(wx * 0.0028, wz * 0.0028);
+    const n2 = vnoise(wx * 0.011 + 5.7, wz * 0.011 + 2.3);
+    const h = rawTerrainHeight(wx, wz);
 
-    if (roadD < 26) {
-      // Dusty compacted road shoulder gravel
-      outColor.setRGB(0.46 + n * 0.06, 0.40 + n * 0.05, 0.31 + n * 0.04);
+    if (roadD < 28) {
+      // Compacted warm limestone-gravel highway embankment
+      outColor.setRGB(0.62 + n * 0.06, 0.52 + n * 0.05, 0.38 + n * 0.04);
       return;
     }
-    if (nileD < 12000 || (ll.lat > 30.2 && ll.lat < 31.38 && ll.lon > 30.35 && ll.lon < 31.75)) {
-      // Lush Nile Valley / Delta green farmland
-      outColor.setRGB(0.18 + n * 0.12, 0.34 + n * 0.15, 0.14 + n * 0.06);
+    if (ll.lon > 32.65 && ll.lat < 30.4) {
+      // Sinai & Red Sea dramatic reddish-ochre sandstone & basalt ridges
+      const rock = Math.max(0, Math.min(1, h / 28));
+      outColor.setRGB(
+        0.64 - rock * 0.14 + n * 0.10,
+        0.44 - rock * 0.12 + n * 0.07,
+        0.29 - rock * 0.09 + n * 0.05
+      );
       return;
     }
     if (ll.lat > 31.05 && ll.lon < 32.0) {
-      // Mediterranean North Coast pale golden-ivory sand
-      outColor.setRGB(0.76 + n * 0.08, 0.70 + n * 0.07, 0.56 + n * 0.06);
+      // North Coast pale golden limestone desert sand
+      outColor.setRGB(0.84 + n * 0.06, 0.75 + n * 0.06, 0.58 + n * 0.05);
       return;
     }
-    if (ll.lon > 32.6 && ll.lat < 30.2) {
-      // Sinai / Red Sea terracotta rocky sandstone
-      outColor.setRGB(0.56 + n * 0.14, 0.36 + n * 0.09, 0.24 + n * 0.06);
-      return;
-    }
-    // Iconic warm Sahara golden sand
-    outColor.setRGB(0.72 + n * 0.12, 0.57 + n * 0.09, 0.36 + n * 0.07);
+    // Classic sunlit Egyptian Sahara golden-amber dunes with subtle limestone/rust variation
+    const crest = Math.max(0, Math.min(1, (h - 2.0) / 14.0));
+    outColor.setRGB(
+      0.80 + crest * 0.10 + (n - 0.5) * 0.10 + (n2 - 0.5) * 0.04,
+      0.64 + crest * 0.09 + (n - 0.5) * 0.08 + (n2 - 0.5) * 0.04,
+      0.41 + crest * 0.06 + (n - 0.5) * 0.06 + (n2 - 0.5) * 0.03
+    );
   }
 
-  // ---------- Procedural Highway & Sign Canvas Textures ----------
-  function makeHighwayTexture(maxAniso) {
-    const W = 512, H = 512;
+  // ---------- Ultra-Sharp 1024px Procedural Desert & Highway PBR Textures ----------
+  function makeHighwayTextures(maxAniso) {
+    const W = 1024, H = 1024;
     const c = document.createElement("canvas");
-    c.width = W;
-    c.height = H;
+    c.width = W; c.height = H;
     const g = c.getContext("2d");
 
-    g.fillStyle = "#262930";
+    const bc = document.createElement("canvas");
+    bc.width = W; bc.height = H;
+    const bg = bc.getContext("2d");
+
+    // Rich dark realistic asphalt base
+    g.fillStyle = "#1d2026";
     g.fillRect(0, 0, W, H);
-    // Fine asphalt aggregate
-    for (let i = 0; i < 18000; i++) {
-      const v = 28 + Math.floor(Math.random() * 38);
+    bg.fillStyle = "#7a7a7a";
+    bg.fillRect(0, 0, W, H);
+
+    // Subtle paved asphalt longitudinal banding (ultra-realistic road rollers!)
+    [0, 0.25, 0.5, 0.75].forEach((bx, idx) => {
+      g.fillStyle = idx % 2 === 0 ? "rgba(255,255,255,0.018)" : "rgba(0,0,0,0.025)";
+      g.fillRect(bx * W, 0, W * 0.25, H);
+    });
+
+    // High-frequency crushed-stone mineral aggregate (crystal-clear close-up texture!)
+    for (let i = 0; i < 95000; i++) {
+      const px = Math.random() * W;
+      const py = Math.random() * H;
+      const s = Math.random() < 0.8 ? 1.5 : 2.5;
+      const v = 22 + Math.floor(Math.random() * 44);
       g.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
-      g.fillRect(Math.random() * W, Math.random() * H, 2, 2);
+      g.fillRect(px, py, s, s);
+      const bv = 90 + Math.floor(Math.random() * 110);
+      bg.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bg.fillRect(px, py, s, s);
     }
-    // Tire wear strips
-    [0.18, 0.38, 0.62, 0.82].forEach((lx) => {
+
+    // Fine rubber tire-track darkening in all 4 traffic lanes
+    [0.145, 0.235, 0.325, 0.415, 0.585, 0.675, 0.765, 0.855].forEach((lx) => {
       const gr = g.createLinearGradient(lx * W - 26, 0, lx * W + 26, 0);
       gr.addColorStop(0, "rgba(0,0,0,0)");
-      gr.addColorStop(0.5, "rgba(8,10,14,0.34)");
+      gr.addColorStop(0.5, "rgba(7,8,10,0.38)");
       gr.addColorStop(1, "rgba(0,0,0,0)");
       g.fillStyle = gr;
       g.fillRect(lx * W - 26, 0, 52, H);
     });
-    // White edge shoulders
-    g.fillStyle = "rgba(232,236,240,0.92)";
-    g.fillRect(14, 0, 8, H);
-    g.fillRect(W - 22, 0, 8, H);
-    // Double amber center median
-    g.fillStyle = "rgba(238,180,48,0.95)";
-    g.fillRect(W / 2 - 9, 0, 6, H);
-    g.fillRect(W / 2 + 3, 0, 6, H);
-    // Dashed lane markers
-    g.fillStyle = "rgba(226,230,235,0.85)";
-    for (let y = 16; y < H; y += 96) {
-      g.fillRect(W * 0.25 - 3, y, 6, 46);
-      g.fillRect(W * 0.75 - 3, y, 6, 46);
+
+    // Subtle organic desert sand dusting on very outer road edges (natural blend!)
+    const leftSand = g.createLinearGradient(0, 0, 68, 0);
+    leftSand.addColorStop(0, "rgba(182,146,96,0.68)");
+    leftSand.addColorStop(0.45, "rgba(182,146,96,0.18)");
+    leftSand.addColorStop(1, "rgba(182,146,96,0)");
+    g.fillStyle = leftSand;
+    g.fillRect(0, 0, 68, H);
+    const rightSand = g.createLinearGradient(W, 0, W - 68, 0);
+    rightSand.addColorStop(0, "rgba(182,146,96,0.68)");
+    rightSand.addColorStop(0.45, "rgba(182,146,96,0.18)");
+    rightSand.addColorStop(1, "rgba(182,146,96,0)");
+    g.fillStyle = rightSand;
+    g.fillRect(W - 68, 0, 68, H);
+
+    // Subtle asphalt tar crack seams
+    g.strokeStyle = "rgba(9,10,12,0.58)";
+    g.lineWidth = 2;
+    for (let k = 0; k < 4; k++) {
+      let cx = 90 + Math.random() * (W - 180);
+      let cy = Math.random() * H;
+      g.beginPath();
+      g.moveTo(cx, cy);
+      for (let seg = 0; seg < 10; seg++) {
+        cx += (Math.random() - 0.5) * 28;
+        cy += 18 + Math.random() * 24;
+        g.lineTo(cx, cy);
+      }
+      g.stroke();
     }
-    const tex = new T.CanvasTexture(c);
-    tex.wrapS = tex.wrapT = T.RepeatWrapping;
-    tex.anisotropy = maxAniso;
-    tex.encoding = T.sRGBEncoding;
-    return tex;
+
+    // Crisp Egyptian highway rumble strip notches inside white shoulders
+    g.fillStyle = "rgba(10,12,16,0.52)";
+    for (let y = 0; y < H; y += 22) {
+      g.fillRect(62, y, 10, 9);
+      g.fillRect(W - 72, y, 10, 9);
+    }
+
+    // Razor-sharp reflective solid white edge lines
+    g.fillStyle = "#f2f5f8";
+    g.fillRect(36, 0, 14, H);
+    g.fillRect(W - 50, 0, 14, H);
+
+    // Razor-sharp double amber Egyptian highway median lines
+    g.fillStyle = "#101216";
+    g.fillRect(W / 2 - 22, 0, 44, H);
+    g.fillStyle = "#f5b82e";
+    g.fillRect(W / 2 - 17, 0, 11, H);
+    g.fillRect(W / 2 + 6, 0, 11, H);
+
+    // Crisp white dashed lane markers (2 lanes each direction)
+    g.fillStyle = "#eef2f6";
+    for (let y = 24; y < H; y += 170) {
+      g.fillRect(W * 0.275 - 5, y, 10, 82);
+      g.fillRect(W * 0.725 - 5, y, 10, 82);
+    }
+
+    const map = new T.CanvasTexture(c);
+    map.wrapS = map.wrapT = T.RepeatWrapping;
+    map.anisotropy = maxAniso;
+    map.magFilter = T.LinearFilter;
+    map.minFilter = T.LinearMipmapLinearFilter;
+    map.encoding = T.sRGBEncoding;
+
+    const bump = new T.CanvasTexture(bc);
+    bump.wrapS = bump.wrapT = T.RepeatWrapping;
+    bump.anisotropy = maxAniso;
+    bump.magFilter = T.LinearFilter;
+    bump.minFilter = T.LinearMipmapLinearFilter;
+
+    return { map, bump };
+  }
+
+  // Ultra-sharp 1024px tiled Sahara Wind-Rippled Sand & Pebble PBR textures
+  function makeDesertSandTextures(maxAniso) {
+    const W = 1024, H = 1024;
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d");
+
+    const bc = document.createElement("canvas");
+    bc.width = W; bc.height = H;
+    const bg = bc.getContext("2d");
+
+    g.fillStyle = "#e8d6b8";
+    g.fillRect(0, 0, W, H);
+    bg.fillStyle = "#808080";
+    bg.fillRect(0, 0, W, H);
+
+    // Crisp tileable wind-blown Sahara sand ripples
+    const img = g.getImageData(0, 0, W, H);
+    const bimg = bg.getImageData(0, 0, W, H);
+    const d = img.data;
+    const bd = bimg.data;
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const u = (x / W) * Math.PI * 2;
+        const v = (y / H) * Math.PI * 2;
+        const warp = Math.sin(u * 2 + v * 1) * 0.45 + Math.cos(u * 1 - v * 3) * 0.25;
+        const rip = Math.sin(v * 26 + u * 4 + warp * 2.5);
+        const crest = Math.pow(rip * 0.5 + 0.5, 1.3);
+        const grain = (Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1;
+        const gVal = (Math.abs(grain) - 0.5) * 26;
+        const idx = (y * W + x) * 4;
+        const shade = 216 + crest * 34 + gVal;
+        d[idx] = Math.min(255, Math.max(0, shade + 6));
+        d[idx + 1] = Math.min(255, Math.max(0, shade - 4));
+        d[idx + 2] = Math.min(255, Math.max(0, shade - 24));
+        d[idx + 3] = 255;
+        const bv = Math.min(255, Math.max(0, 75 + crest * 150 + gVal * 1.4));
+        bd[idx] = bd[idx + 1] = bd[idx + 2] = bv;
+        bd[idx + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    bg.putImageData(bimg, 0, 0);
+
+    // Fine scattered desert limestone pebbles & dark grit
+    for (let i = 0; i < 6500; i++) {
+      const px = Math.random() * W;
+      const py = Math.random() * H;
+      const r = 1 + Math.random() * 2.4;
+      g.fillStyle = Math.random() < 0.5 ? "rgba(130,96,58,0.45)" : "rgba(255,244,224,0.42)";
+      g.beginPath();
+      g.arc(px, py, r, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    const map = new T.CanvasTexture(c);
+    map.wrapS = map.wrapT = T.RepeatWrapping;
+    map.repeat.set(95, 95);
+    map.anisotropy = maxAniso;
+    map.magFilter = T.LinearFilter;
+    map.minFilter = T.LinearMipmapLinearFilter;
+    map.encoding = T.sRGBEncoding;
+
+    const bump = new T.CanvasTexture(bc);
+    bump.wrapS = bump.wrapT = T.RepeatWrapping;
+    bump.repeat.set(95, 95);
+    bump.anisotropy = maxAniso;
+    bump.magFilter = T.LinearFilter;
+    bump.minFilter = T.LinearMipmapLinearFilter;
+
+    return { map, bump };
   }
 
   const signTexCache = new Map();
@@ -499,6 +648,13 @@
   let waterMesh = null;
   let terrainMat = null;
   let roadMat = null;
+  let shoulderMat = null;
+  let railMat = null;
+  let poleMat = null;
+  let lampGlowMat = null;
+  let studAmberMat = null;
+  let studWhiteMat = null;
+  let rockMat = null;
   let buildingMat = null;
   let active = false;
   let originX = giza.x;
@@ -520,8 +676,8 @@
   let strobeLights = [];
   let fuel = 100; // 0..100%
 
-  const TERRAIN_SPAN = 2800;
-  const TERRAIN_SEGS = 92;
+  const TERRAIN_SPAN = 3000;
+  const TERRAIN_SEGS = 112;
 
   function buildSharedGroups(scene, maxAniso) {
     sceneRef = scene;
@@ -529,46 +685,86 @@
     rootGroup.visible = false;
     scene.add(rootGroup);
 
-    // Continuous streaming vertex-colored biome terrain
+    // Continuous streaming vertex-colored + 1024px rippled-sand PBR desert terrain
+    const sandTex = makeDesertSandTextures(maxAniso);
     const geo = new T.PlaneGeometry(TERRAIN_SPAN, TERRAIN_SPAN, TERRAIN_SEGS, TERRAIN_SEGS);
     geo.rotateX(-Math.PI / 2);
     const colors = new Float32Array((TERRAIN_SEGS + 1) * (TERRAIN_SEGS + 1) * 3);
     geo.setAttribute("color", new T.BufferAttribute(colors, 3));
     terrainMat = new T.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.94,
+      map: sandTex.map,
+      bumpMap: sandTex.bump,
+      bumpScale: 0.42,
+      roughness: 0.92,
       metalness: 0.02,
-      envMapIntensity: 0.45,
+      envMapIntensity: 0.38,
     });
     terrainMesh = new T.Mesh(geo, terrainMat);
     terrainMesh.receiveShadow = true;
     rootGroup.add(terrainMesh);
 
     // Shimmering Mediterranean / Red Sea / Nile water sheet
-    const waterGeo = new T.PlaneGeometry(TERRAIN_SPAN + 1200, TERRAIN_SPAN + 1200);
+    const waterGeo = new T.PlaneGeometry(TERRAIN_SPAN + 1400, TERRAIN_SPAN + 1400);
     waterGeo.rotateX(-Math.PI / 2);
     waterMesh = new T.Mesh(
       waterGeo,
       new T.MeshPhysicalMaterial({
         color: 0x0b3954,
-        roughness: 0.08,
+        roughness: 0.07,
         metalness: 0.25,
         clearcoat: 1.0,
-        envMapIntensity: 1.65,
+        envMapIntensity: 1.7,
       })
     );
     waterMesh.position.y = -1.6;
     waterMesh.visible = false;
     rootGroup.add(waterMesh);
 
+    const hwTex = makeHighwayTextures(maxAniso);
     roadMat = new T.MeshStandardMaterial({
-      map: makeHighwayTexture(maxAniso),
-      roughness: 0.72,
-      metalness: 0.08,
-      envMapIntensity: 0.75,
+      map: hwTex.map,
+      bumpMap: hwTex.bump,
+      bumpScale: 0.055,
+      roughness: 0.78,
+      metalness: 0.06,
+      envMapIntensity: 0.62,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
+    });
+
+    shoulderMat = new T.MeshStandardMaterial({
+      color: 0x9c825c,
+      bumpMap: sandTex.bump,
+      bumpScale: 0.18,
+      roughness: 0.96,
+      metalness: 0.0,
+      envMapIntensity: 0.25,
+    });
+
+    railMat = new T.MeshStandardMaterial({
+      color: 0xbac2cc,
+      metalness: 0.85,
+      roughness: 0.32,
+      envMapIntensity: 1.25,
+    });
+
+    poleMat = new T.MeshStandardMaterial({
+      color: 0x454e59,
+      metalness: 0.72,
+      roughness: 0.38,
+    });
+
+    lampGlowMat = new T.MeshBasicMaterial({ color: 0xffd79a });
+    studAmberMat = new T.MeshBasicMaterial({ color: 0xffbe2e });
+    studWhiteMat = new T.MeshBasicMaterial({ color: 0xf4f8fc });
+
+    rockMat = new T.MeshStandardMaterial({
+      color: 0xa6855b,
+      roughness: 0.96,
+      metalness: 0.02,
+      envMapIntensity: 0.28,
     });
 
     buildingMat = new T.MeshStandardMaterial({
@@ -618,11 +814,12 @@
   }
 
   function clearGroup(grp) {
+    const sharedMats = new Set([roadMat, shoulderMat, railMat, poleMat, lampGlowMat, studAmberMat, studWhiteMat, rockMat, buildingMat, terrainMat]);
     while (grp.children.length > 0) {
       const ch = grp.children.pop();
       ch.traverse((obj) => {
         if (obj.geometry) obj.geometry.dispose();
-        if (obj.material && obj.material !== roadMat && obj.material !== buildingMat && obj.material !== terrainMat) {
+        if (obj.material && !sharedMats.has(obj.material)) {
           if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
           else obj.material.dispose();
         }
@@ -885,9 +1082,9 @@
     activeColliders = [];
     strobeLights = [];
 
-    const DRAW_DIST = 2600;
+    const DRAW_DIST = 2800;
 
-    // 1. Stream visible Highway chunks (clipped nicely around car for crisp precision!)
+    // 1. Stream ultra-crisp Highway chunks + gravel shoulders + guardrails + cat-eye studs + desert lamps!
     for (let i = 0; i < ROAD_SEGMENTS.length; i++) {
       const s = ROAD_SEGMENTS[i];
       const apx = wx - s.ax;
@@ -896,24 +1093,111 @@
       const tStart = Math.max(0, proj - DRAW_DIST);
       const tEnd = Math.min(s.len, proj + DRAW_DIST);
       if (tEnd <= tStart) continue;
-      // Check perpendicular distance from road
       const midT = (tStart + tEnd) * 0.5;
       const mx = s.ax + s.ux * midT;
       const mz = s.az + s.uz * midT;
-      if (Math.hypot(wx - mx, wz - mz) > DRAW_DIST + 400) continue;
+      if (Math.hypot(wx - mx, wz - mz) > DRAW_DIST + 420) continue;
 
       const chunkLen = tEnd - tStart;
+
+      // Raised desert gravel shoulder embankment under asphalt (zero z-fighting!)
+      const shGeo = new T.PlaneGeometry(34, chunkLen);
+      shGeo.rotateX(-Math.PI / 2);
+      const sh = new T.Mesh(shGeo, shoulderMat);
+      sh.position.set(mx - originX, 0.05, mz - originZ);
+      sh.rotation.y = s.yaw;
+      sh.receiveShadow = true;
+      streamRoadGroup.add(sh);
+
+      // Sharp 1024px paved asphalt highway deck (4 lanes, crisp UV ratio!)
       const geo = new T.PlaneGeometry(24, chunkLen);
       geo.rotateX(-Math.PI / 2);
       const uv = geo.attributes.uv;
       for (let vi = 0; vi < uv.count; vi++) {
-        uv.setY(vi, uv.getY(vi) * (chunkLen / 34));
+        uv.setY(vi, uv.getY(vi) * (chunkLen / 30));
       }
       const m = new T.Mesh(geo, roadMat);
-      m.position.set(mx - originX, 0.08, mz - originZ);
+      m.position.set(mx - originX, 0.14, mz - originZ);
       m.rotation.y = s.yaw;
       m.receiveShadow = true;
       streamRoadGroup.add(m);
+
+      // Realistic roadside steel W-beam guardrails along nearby stretch
+      const nearStart = Math.max(tStart, proj - 950);
+      const nearEnd = Math.min(tEnd, proj + 950);
+      if (nearEnd > nearStart + 10) {
+        const gLen = nearEnd - nearStart;
+        const gMid = (nearStart + nearEnd) * 0.5;
+        for (const side of [-12.6, 12.6]) {
+          const rx = s.ax + s.ux * gMid + s.nx * side;
+          const rz = s.az + s.uz * gMid + s.nz * side;
+          const rail = new T.Mesh(new T.BoxGeometry(0.18, 0.34, gLen), railMat);
+          rail.position.set(rx - originX, 0.72, rz - originZ);
+          rail.rotation.y = s.yaw;
+          streamRoadGroup.add(rail);
+        }
+
+        // Reflective Cat's-Eye road studs (عيون القطط) + Desert Highway Lamp Poles
+        const firstPost = Math.ceil(nearStart / 90) * 90;
+        let idxP = Math.round(firstPost / 90);
+        for (let t = firstPost; t < nearEnd; t += 90, idxP++) {
+          const px = s.ax + s.ux * t;
+          const pz = s.az + s.uz * t;
+          const side = idxP % 2 === 0 ? -13.6 : 13.6;
+          const lx = px + s.nx * side;
+          const lz = pz + s.nz * side;
+          const pole = new T.Mesh(new T.BoxGeometry(0.24, 9.2, 0.24), poleMat);
+          pole.position.set(lx - originX, 4.6, lz - originZ);
+          streamRoadGroup.add(pole);
+          const armDir = side > 0 ? -1 : 1;
+          const arm = new T.Mesh(new T.BoxGeometry(3.2, 0.18, 0.18), poleMat);
+          arm.position.set(lx + s.nx * armDir * 1.45 - originX, 9.0, lz + s.nz * armDir * 1.45 - originZ);
+          arm.rotation.y = s.yaw;
+          streamRoadGroup.add(arm);
+          const head = new T.Mesh(new T.BoxGeometry(1.1, 0.14, 0.45), lampGlowMat);
+          head.position.set(lx + s.nx * armDir * 2.65 - originX, 8.88, lz + s.nz * armDir * 2.65 - originZ);
+          head.rotation.y = s.yaw;
+          streamRoadGroup.add(head);
+        }
+
+        // Cat's-eye reflectors every 22 m along center median & shoulders
+        const firstStud = Math.ceil(Math.max(tStart, proj - 420) / 22) * 22;
+        const lastStud = Math.min(tEnd, proj + 420);
+        for (let t = firstStud; t < lastStud; t += 22) {
+          const sx = s.ax + s.ux * t;
+          const sz = s.az + s.uz * t;
+          const stC = new T.Mesh(new T.BoxGeometry(0.26, 0.06, 0.26), studAmberMat);
+          stC.position.set(sx - originX, 0.17, sz - originZ);
+          streamRoadGroup.add(stC);
+          for (const es of [-10.9, 10.9]) {
+            const stW = new T.Mesh(new T.BoxGeometry(0.22, 0.05, 0.22), studWhiteMat);
+            stW.position.set(sx + s.nx * es - originX, 0.17, sz + s.nz * es - originZ);
+            streamRoadGroup.add(stW);
+          }
+        }
+      }
+    }
+
+    // 1b. Scattered desert limestone boulders & sand rocks around car for authentic depth & speed feel!
+    const rockCell = 90;
+    const rcX = Math.floor(wx / rockCell);
+    const rcZ = Math.floor(wz / rockCell);
+    for (let dx = -5; dx <= 5; dx++) {
+      for (let dz = -5; dz <= 5; dz++) {
+        const rx = (rcX + dx + hash2(rcX + dx, rcZ + dz) * 0.85) * rockCell;
+        const rz = (rcZ + dz + hash2(rcZ + dz, rcX + dx) * 0.85) * rockCell;
+        if (nearestRoadDist(rx, rz).dist < 26) continue;
+        if (isSeaOrLake(rx, rz)) continue;
+        const ry = terrainHeight(rx, rz);
+        const sc = 1.4 + hash2(rx, rz) * 4.2;
+        const rMesh = new T.Mesh(new T.DodecahedronGeometry(sc, 0), rockMat);
+        rMesh.position.set(rx - originX, ry + sc * 0.32, rz - originZ);
+        rMesh.scale.set(1.2 + hash2(rz, rx) * 0.8, 0.55 + hash2(rx, rx) * 0.4, 1.0 + hash2(rz, rz) * 0.7);
+        rMesh.rotation.set(hash2(rx, rz) * 3, hash2(rz, rx) * 3, 0);
+        rMesh.castShadow = sc > 2.6;
+        rMesh.receiveShadow = true;
+        streamRoadGroup.add(rMesh);
+      }
     }
 
     // 2. Stream nearby Gas Stations
@@ -1009,9 +1293,9 @@
       else g.lineTo(px, py);
     });
     g.closePath();
-    g.fillStyle = "#3c3224";
+    g.fillStyle = "#6e5332";
     g.fill();
-    g.strokeStyle = "#8a7554";
+    g.strokeStyle = "#d4b47e";
     g.lineWidth = 2;
     g.stroke();
 
@@ -1174,9 +1458,32 @@
       refreshStreamedWorld(0, 0);
       return { x: 0, z: 0, y: 0.4, yaw: gs.yaw };
     },
+    isOffRoad(localX, localZ) {
+      return nearestRoadDist(originX + localX, originZ + localZ).dist > 14.5;
+    },
     sampleGround(localX, localZ, outObj) {
       const wx = originX + localX;
       const wz = originZ + localZ;
+      const rd = nearestRoadDist(wx, wz).dist;
+      if (rd < 12.2) {
+        // Sit tires dead-flush on the raised 0.14 m asphalt highway deck!
+        outObj.y = 0.14;
+        outObj.nx = 0;
+        outObj.ny = 1;
+        outObj.nz = 0;
+        outObj.hit = true;
+        return outObj;
+      }
+      if (rd < 16.5) {
+        // Smooth gravel shoulder embankment transition
+        const t = (rd - 12.2) / 4.3;
+        outObj.y = 0.14 * (1 - t) + 0.05 * t;
+        outObj.nx = 0;
+        outObj.ny = 1;
+        outObj.nz = 0;
+        outObj.hit = true;
+        return outObj;
+      }
       const eps = 2.0;
       const h = terrainHeight(wx, wz);
       const hx = terrainHeight(wx + eps, wz);
