@@ -311,7 +311,7 @@
     // Lake Nasser
     if (ll.lat < 23.92 && ll.lon > 32.1 && ll.lon < 33.1) return true;
     // Nile River channel (carved cleanly away from highway bridge decks)
-    if (nearestNileDist(wx, wz) < 220 && nearestRoadDist(wx, wz).dist > 34) return true;
+    if (nearestNileDist(wx, wz) < 220 && nearestRoadDist(wx, wz).dist > 44) return true;
     return false;
   }
 
@@ -344,10 +344,10 @@
   function terrainHeight(wx, wz) {
     const roadInfo = nearestRoadDist(wx, wz);
     const baseH = rawTerrainHeight(wx, wz);
-    // Crisp flat roadbed embankment directly beneath highways (zero z-fighting)
-    if (roadInfo.dist < 17) return 0.0;
-    if (roadInfo.dist < 64) {
-      const t = (roadInfo.dist - 17) / 47;
+    // Crisp flat roadbed embankment directly beneath highways (zero dune bleed or z-fighting)
+    if (roadInfo.dist < 19.5) return 0.0;
+    if (roadInfo.dist < 68) {
+      const t = (roadInfo.dist - 19.5) / 48.5;
       const s = t * t * (3 - 2 * t);
       return baseH * s;
     }
@@ -574,7 +574,7 @@
 
     const map = new T.CanvasTexture(c);
     map.wrapS = map.wrapT = T.RepeatWrapping;
-    map.repeat.set(95, 95);
+    map.repeat.set(110, 110);
     map.anisotropy = maxAniso;
     map.magFilter = T.LinearFilter;
     map.minFilter = T.LinearMipmapLinearFilter;
@@ -582,12 +582,102 @@
 
     const bump = new T.CanvasTexture(bc);
     bump.wrapS = bump.wrapT = T.RepeatWrapping;
-    bump.repeat.set(95, 95);
+    bump.repeat.set(110, 110);
     bump.anisotropy = maxAniso;
     bump.magFilter = T.LinearFilter;
     bump.minFilter = T.LinearMipmapLinearFilter;
 
     return { map, bump };
+  }
+
+  // Stratified Egyptian Limestone & Desert Sandstone Rock PBR Textures (512x512)
+  function makeRockTextures(maxAniso) {
+    const W = 512, H = 512;
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d");
+
+    const bc = document.createElement("canvas");
+    bc.width = W; bc.height = H;
+    const bg = bc.getContext("2d");
+
+    g.fillStyle = "#9b7a52";
+    g.fillRect(0, 0, W, H);
+    bg.fillStyle = "#808080";
+    bg.fillRect(0, 0, W, H);
+
+    // Sedimentary horizontal erosion strata bands
+    for (let y = 0; y < H; y += 3) {
+      const wave = Math.sin(y * 0.065) * 0.5 + Math.cos(y * 0.19) * 0.35 + (Math.random() - 0.5) * 0.3;
+      const lum = Math.floor(142 + wave * 34);
+      const r = Math.min(255, Math.max(40, lum + 24));
+      const gr = Math.min(255, Math.max(30, lum - 6));
+      const b = Math.min(255, Math.max(20, lum - 44));
+      g.fillStyle = `rgb(${r},${gr},${b})`;
+      g.fillRect(0, y, W, 3);
+      const bv = Math.min(255, Math.max(20, Math.floor(128 + wave * 82)));
+      bg.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bg.fillRect(0, y, W, 3);
+    }
+    // Weathered vertical fissures & limestone pitting
+    for (let i = 0; i < 16000; i++) {
+      const px = Math.random() * W;
+      const py = Math.random() * H;
+      const s = 1 + Math.random() * 2.5;
+      const dark = Math.random() < 0.55;
+      g.fillStyle = dark ? "rgba(52,36,22,0.32)" : "rgba(225,198,154,0.28)";
+      g.fillRect(px, py, s, s * 0.7);
+      bg.fillStyle = dark ? "rgba(28,28,28,0.4)" : "rgba(235,235,235,0.35)";
+      bg.fillRect(px, py, s, s * 0.7);
+    }
+    g.strokeStyle = "rgba(42,28,16,0.55)";
+    g.lineWidth = 2;
+    for (let k = 0; k < 14; k++) {
+      let cx = Math.random() * W;
+      let cy = Math.random() * H;
+      g.beginPath();
+      g.moveTo(cx, cy);
+      for (let seg = 0; seg < 6; seg++) {
+        cx += (Math.random() - 0.5) * 26;
+        cy += 10 + Math.random() * 22;
+        g.lineTo(cx, cy);
+      }
+      g.stroke();
+    }
+
+    const map = new T.CanvasTexture(c);
+    map.wrapS = map.wrapT = T.RepeatWrapping;
+    map.anisotropy = maxAniso;
+    map.encoding = T.sRGBEncoding;
+
+    const bump = new T.CanvasTexture(bc);
+    bump.wrapS = bump.wrapT = T.RepeatWrapping;
+    bump.anisotropy = maxAniso;
+    return { map, bump };
+  }
+
+  // Generate organically sculpted, horizontally stratified desert boulder geometry
+  function makeSculptedRockGeo(seed, radius) {
+    const geo = new T.DodecahedronGeometry(radius, 1);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i);
+      let y = pos.getY(i);
+      let z = pos.getZ(i);
+      const n1 = Math.sin(x * 1.9 + seed) * Math.cos(z * 1.7 - seed * 0.7);
+      const n2 = Math.cos(y * 3.1 + seed * 1.3) * 0.22;
+      const disp = 0.84 + n1 * 0.22 + n2;
+      x *= disp * (1.1 + (hash2(seed, 3.1) - 0.5) * 0.45);
+      z *= disp * (1.05 + (hash2(7.2, seed) - 0.5) * 0.45);
+      // Natural wind-eroded flat desert rock top and slightly wider grounded base
+      if (y > radius * 0.35) y = radius * 0.35 + (y - radius * 0.35) * 0.42;
+      if (y < 0) y *= 0.78;
+      y *= disp * 0.72;
+      pos.setXYZ(i, x, y, z);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+    return geo;
   }
 
   const signTexCache = new Map();
@@ -654,8 +744,11 @@
   let lampGlowMat = null;
   let studAmberMat = null;
   let studWhiteMat = null;
+  let concreteMat = null;
+  let poleDarkMat = null;
   let rockMat = null;
   let buildingMat = null;
+  let junctionMat = null;
   let active = false;
   let originX = giza.x;
   let originZ = giza.z;
@@ -672,9 +765,18 @@
 
   let activeGasMeshes = [];
   let activeCpMeshes = [];
-  let activeColliders = []; // Local AABBs/OBBs for gas shops & checkpoint barriers
+  let activeColliders = [];       // Axis-aligned AABBs (world coords)
+  let activeCircleColliders = []; // Circles: poles, rocks, canopy columns, gantry posts { x, z, r }
+  let activeOBBColliders = [];    // Oriented boxes: guardrails, shop, pump islands, booths, barriers
   let strobeLights = [];
   let fuel = 100; // 0..100%
+
+  function pushCircleCollider(wx, wz, r) {
+    activeCircleColliders.push({ x: wx, z: wz, r });
+  }
+  function pushOBBCollider(cx, cz, ux, uz, nx, nz, halfLen, halfWid) {
+    activeOBBColliders.push({ cx, cz, ux, uz, nx, nz, halfLen, halfWid });
+  }
 
   const TERRAIN_SPAN = 3000;
   const TERRAIN_SEGS = 112;
@@ -695,10 +797,10 @@
       vertexColors: true,
       map: sandTex.map,
       bumpMap: sandTex.bump,
-      bumpScale: 0.42,
-      roughness: 0.92,
+      bumpScale: 0.72,
+      roughness: 0.90,
       metalness: 0.02,
-      envMapIntensity: 0.38,
+      envMapIntensity: 0.34,
     });
     terrainMesh = new T.Mesh(geo, terrainMat);
     terrainMesh.receiveShadow = true;
@@ -725,7 +827,7 @@
     roadMat = new T.MeshStandardMaterial({
       map: hwTex.map,
       bumpMap: hwTex.bump,
-      bumpScale: 0.055,
+      bumpScale: 0.06,
       roughness: 0.78,
       metalness: 0.06,
       envMapIntensity: 0.62,
@@ -734,37 +836,67 @@
       polygonOffsetUnits: -1,
     });
 
+    junctionMat = new T.MeshStandardMaterial({
+      color: 0x1d2026,
+      bumpMap: hwTex.bump,
+      bumpScale: 0.05,
+      roughness: 0.80,
+      metalness: 0.05,
+      envMapIntensity: 0.55,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+
     shoulderMat = new T.MeshStandardMaterial({
       color: 0x9c825c,
       bumpMap: sandTex.bump,
-      bumpScale: 0.18,
+      bumpScale: 0.28,
       roughness: 0.96,
       metalness: 0.0,
       envMapIntensity: 0.25,
     });
 
     railMat = new T.MeshStandardMaterial({
-      color: 0xbac2cc,
-      metalness: 0.85,
-      roughness: 0.32,
-      envMapIntensity: 1.25,
+      color: 0xc2cbd4,
+      metalness: 0.86,
+      roughness: 0.28,
+      envMapIntensity: 1.35,
     });
 
     poleMat = new T.MeshStandardMaterial({
-      color: 0x454e59,
-      metalness: 0.72,
-      roughness: 0.38,
+      color: 0x6b7480,
+      metalness: 0.82,
+      roughness: 0.30,
+      envMapIntensity: 1.25,
+    });
+
+    poleDarkMat = new T.MeshStandardMaterial({
+      color: 0x1f252e,
+      metalness: 0.65,
+      roughness: 0.36,
+    });
+
+    concreteMat = new T.MeshStandardMaterial({
+      color: 0x9c968b,
+      bumpMap: sandTex.bump,
+      bumpScale: 0.14,
+      roughness: 0.92,
+      metalness: 0.02,
     });
 
     lampGlowMat = new T.MeshBasicMaterial({ color: 0xffd79a });
     studAmberMat = new T.MeshBasicMaterial({ color: 0xffbe2e });
     studWhiteMat = new T.MeshBasicMaterial({ color: 0xf4f8fc });
 
+    const rockTex = makeRockTextures(maxAniso);
     rockMat = new T.MeshStandardMaterial({
-      color: 0xa6855b,
-      roughness: 0.96,
-      metalness: 0.02,
-      envMapIntensity: 0.28,
+      map: rockTex.map,
+      bumpMap: rockTex.bump,
+      bumpScale: 0.55,
+      roughness: 0.94,
+      metalness: 0.03,
+      envMapIntensity: 0.26,
     });
 
     buildingMat = new T.MeshStandardMaterial({
@@ -814,7 +946,7 @@
   }
 
   function clearGroup(grp) {
-    const sharedMats = new Set([roadMat, shoulderMat, railMat, poleMat, lampGlowMat, studAmberMat, studWhiteMat, rockMat, buildingMat, terrainMat]);
+    const sharedMats = new Set([roadMat, junctionMat, shoulderMat, railMat, poleMat, poleDarkMat, concreteMat, lampGlowMat, studAmberMat, studWhiteMat, rockMat, buildingMat, terrainMat]);
     while (grp.children.length > 0) {
       const ch = grp.children.pop();
       ch.traverse((obj) => {
@@ -867,22 +999,32 @@
       g.add(p);
     }
 
-    // 4 Canopy support columns
+    // 4 Canopy support columns (with solid collision!)
     const colMat = new T.MeshStandardMaterial({ color: 0xd8dce2, metalness: 0.6, roughness: 0.3 });
+    const gSin = Math.sin(gs.yaw);
+    const gCos = Math.cos(gs.yaw);
+    const gsToWorld = (lx, lz) => ({
+      x: gs.x + lx * gCos + lz * gSin,
+      z: gs.z - lx * gSin + lz * gCos,
+    });
     for (const [cx, cz] of [[-6.5, -8], [6.5, -8], [-6.5, 8], [6.5, 8]]) {
       const col = new T.Mesh(new T.CylinderGeometry(0.32, 0.36, 6.1, 10), colMat);
       col.position.set(cx, 3.05, cz);
       col.castShadow = true;
       g.add(col);
+      const cw = gsToWorld(cx, cz);
+      pushCircleCollider(cw.x, cw.z, 0.52);
     }
 
-    // Fuel dispenser islands + pumps
+    // Fuel dispenser islands + pumps (with solid OBB collision matching exact bay orientation!)
     const pumpMat = new T.MeshStandardMaterial({ color: 0x20252c, roughness: 0.4, metalness: 0.5 });
     const islandMat = new T.MeshStandardMaterial({ color: 0xbac0c8, roughness: 0.85 });
     for (const px of [-3.2, 3.2]) {
       const isl = new T.Mesh(new T.BoxGeometry(1.8, 0.25, 11), islandMat);
       isl.position.set(px, 0.25, 0);
       g.add(isl);
+      const iw = gsToWorld(px, 0);
+      pushOBBCollider(iw.x, iw.z, gSin, gCos, gCos, -gSin, 5.5, 0.92);
       for (const pz of [-3.2, 3.2]) {
         const pump = new T.Mesh(new T.BoxGeometry(0.85, 2.0, 0.65), pumpMat);
         pump.position.set(px, 1.32, pz);
@@ -894,7 +1036,7 @@
       }
     }
 
-    // Convenience market building behind canopy
+    // Convenience market building behind canopy (solid OBB collision!)
     const shop = new T.Mesh(
       new T.BoxGeometry(8, 4.4, 18),
       new T.MeshStandardMaterial({ color: 0xd8d2c8, roughness: 0.82 })
@@ -902,6 +1044,8 @@
     shop.position.set(11.5, 2.3, 0);
     shop.castShadow = true;
     g.add(shop);
+    const sw = gsToWorld(11.5, 0);
+    pushOBBCollider(sw.x, sw.z, gSin, gCos, gCos, -gSin, 9.0, 4.1);
 
     const shopSign = new T.Mesh(
       new T.BoxGeometry(12, 1.8, 0.35),
@@ -911,10 +1055,12 @@
     shopSign.rotation.y = -Math.PI / 2;
     g.add(shopSign);
 
-    // Tall roadside price pylon totem (visible from >1 km away!)
+    // Tall roadside price pylon totem (visible from >1 km away + solid collision!)
     const pylonPole = new T.Mesh(new T.BoxGeometry(0.9, 10.5, 2.2), new T.MeshStandardMaterial({ color: 0x1a202c, metalness: 0.6, roughness: 0.35 }));
     pylonPole.position.set(-10.5, 5.25, -14);
     g.add(pylonPole);
+    const pyw = gsToWorld(-10.5, -14);
+    pushCircleCollider(pyw.x, pyw.z, 1.25);
     const pylonTop = new T.Mesh(
       new T.BoxGeometry(4.6, 1.85, 0.65),
       new T.MeshBasicMaterial({ map: makeSignTexture("بنزين", "24 ساعة", "#d9480f", "#fff") })
@@ -936,12 +1082,21 @@
     const stripeMat = new T.MeshStandardMaterial({ color: 0xd92626, roughness: 0.45 });
     const whiteMat = new T.MeshStandardMaterial({ color: 0xf1f3f5, roughness: 0.4 });
 
-    // Overhead steel gantry spanning the 22 m highway
+    const cSin = Math.sin(cp.yaw);
+    const cCos = Math.cos(cp.yaw);
+    const cpToWorld = (lx, lz) => ({
+      x: cp.x + lx * cCos + lz * cSin,
+      z: cp.z - lx * cSin + lz * cCos,
+    });
+
+    // Overhead steel gantry spanning the 22 m highway (solid cylindrical posts!)
     for (const sx of [-12.5, 12.5]) {
-      const post = new T.Mesh(new T.CylinderGeometry(0.32, 0.38, 7.2, 8), steelMat);
+      const post = new T.Mesh(new T.CylinderGeometry(0.32, 0.38, 7.2, 10), steelMat);
       post.position.set(sx, 3.6, 0);
       post.castShadow = true;
       g.add(post);
+      const pw = cpToWorld(sx, 0);
+      pushCircleCollider(pw.x, pw.z, 0.56);
     }
     const truss = new T.Mesh(new T.BoxGeometry(26, 0.95, 1.1), steelMat);
     truss.position.set(0, 6.9, 0);
@@ -955,26 +1110,30 @@
     signBoard.position.set(0, 7.65, 0);
     g.add(signBoard);
 
-    // Concrete Jersey barriers on shoulders framing inspection lane
+    // Concrete Jersey barriers on shoulders framing wide 10 m clear inspection lane (+ solid collision!)
     for (const bx of [-8.8, -6.2, 6.2, 8.8]) {
       const bar = new T.Mesh(new T.BoxGeometry(2.2, 1.05, 0.72), concMat);
-      bar.position.set(bx, 0.52, -3.2);
+      bar.position.set(bx, 0.62, -3.2);
       bar.castShadow = true;
       g.add(bar);
+      const bw = cpToWorld(bx, -3.2);
+      pushOBBCollider(bw.x, bw.z, cSin, cCos, cCos, -cSin, 0.45, 1.15);
     }
 
-    // Guard booth cabin
+    // Guard booth cabin (+ solid collision!)
     const booth = new T.Mesh(new T.BoxGeometry(2.8, 3.1, 2.8), whiteMat);
-    booth.position.set(10.8, 1.55, 1.2);
+    booth.position.set(10.8, 1.65, 1.2);
     booth.castShadow = true;
     g.add(booth);
     const roof = new T.Mesh(new T.BoxGeometry(3.4, 0.3, 3.4), steelMat);
-    roof.position.set(10.8, 3.2, 1.2);
+    roof.position.set(10.8, 3.3, 1.2);
     g.add(roof);
+    const bthW = cpToWorld(10.8, 1.2);
+    pushOBBCollider(bthW.x, bthW.z, cSin, cCos, cCos, -cSin, 1.48, 1.48);
 
     // Animated red/white striped boom gate arm (lifts automatically when car slows!)
     const gatePivot = new T.Group();
-    gatePivot.position.set(5.4, 1.18, 0.2);
+    gatePivot.position.set(5.4, 1.24, 0.2);
     const arm = new T.Mesh(new T.BoxGeometry(9.6, 0.18, 0.18), stripeMat);
     arm.position.set(-4.8, 0, 0);
     gatePivot.add(arm);
@@ -995,13 +1154,13 @@
     g.add(rOrb, bOrb);
     strobeLights.push({ red: redMat, blue: blueMat });
 
-    // Warning painted strips on road before checkpoint
-    for (const rz of [-18, -14, -10]) {
+    // Warning painted strips cleanly ON TOP of raised asphalt deck (fixed buried y=0.12 bug!)
+    for (const rz of [-22, -16, -10]) {
       const strip = new T.Mesh(
-        new T.PlaneGeometry(20, 0.85).rotateX(-Math.PI / 2),
-        new T.MeshBasicMaterial({ color: 0xf59e0b, polygonOffset: true, polygonOffsetFactor: -2 })
+        new T.PlaneGeometry(20, 0.92).rotateX(-Math.PI / 2),
+        new T.MeshBasicMaterial({ color: 0xf59e0b, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })
       );
-      strip.position.set(0, 0.12, rz);
+      strip.position.set(0, 0.175, rz);
       g.add(strip);
     }
 
@@ -1080,11 +1239,88 @@
     activeGasMeshes = [];
     activeCpMeshes = [];
     activeColliders = [];
+    activeCircleColliders = [];
+    activeOBBColliders = [];
     strobeLights = [];
 
     const DRAW_DIST = 2800;
 
-    // 1. Stream ultra-crisp Highway chunks + gravel shoulders + guardrails + cat-eye studs + desert lamps!
+    // Build list of world-space guardrail gap zones (gas stations, checkpoints, intersections)
+    const isRailGap = (gx, gz) => {
+      for (let gi = 0; gi < GOVERNORATES.length; gi++) {
+        const gv = GOVERNORATES[gi];
+        if (Math.hypot(gx - gv.x, gz - gv.z) < 78) return true;
+      }
+      for (let gsi = 0; gsi < GAS_STATIONS.length; gsi++) {
+        const gs = GAS_STATIONS[gsi];
+        if (Math.hypot(gx - gs.roadX, gz - gs.roadZ) < 42) return true;
+      }
+      for (let cpi = 0; cpi < CHECKPOINTS.length; cpi++) {
+        const cp = CHECKPOINTS[cpi];
+        if (Math.hypot(gx - cp.x, gz - cp.z) < 26) return true;
+      }
+      return false;
+    };
+
+    // Build realistic multi-part tapered galvanized highway streetlight pole + solid collider!
+    const addDetailedStreetPole = (lx, lz, yaw, armDirX, armDirZ) => {
+      const grp = new T.Group();
+      grp.position.set(lx - originX, 0, lz - originZ);
+      grp.rotation.y = yaw;
+
+      // 1. Chamfered concrete pedestal anchor base
+      const ped = new T.Mesh(new T.CylinderGeometry(0.32, 0.44, 0.72, 8), concreteMat);
+      ped.position.y = 0.36;
+      ped.castShadow = true;
+      ped.receiveShadow = true;
+      grp.add(ped);
+
+      // 2. Bolted steel flange baseplate collar
+      const flange = new T.Mesh(new T.CylinderGeometry(0.28, 0.30, 0.14, 8), poleDarkMat);
+      flange.position.y = 0.76;
+      grp.add(flange);
+
+      // 3. Tapered galvanized octagonal steel shaft
+      const shaft = new T.Mesh(new T.CylinderGeometry(0.11, 0.21, 9.0, 10), poleMat);
+      shaft.position.y = 5.26;
+      shaft.castShadow = true;
+      grp.add(shaft);
+
+      // 4. Lower electrical access hatch collar
+      const hatch = new T.Mesh(new T.BoxGeometry(0.12, 0.65, 0.36), poleDarkMat);
+      hatch.position.set(0, 2.2, 0);
+      grp.add(hatch);
+
+      // 5. Angled dual-segment cantilevered gooseneck arm over highway
+      const sideSign = (armDirX * Math.cos(yaw) - armDirZ * Math.sin(yaw)) >= 0 ? 1 : -1;
+      const armLower = new T.Mesh(new T.CylinderGeometry(0.065, 0.085, 1.9, 8), poleMat);
+      armLower.position.set(sideSign * 0.78, 9.85, 0);
+      armLower.rotation.z = -sideSign * 1.18;
+      armLower.castShadow = true;
+      grp.add(armLower);
+
+      const armUpper = new T.Mesh(new T.CylinderGeometry(0.055, 0.068, 2.0, 8), poleMat);
+      armUpper.position.set(sideSign * 2.48, 10.35, 0);
+      armUpper.rotation.z = -sideSign * 1.44;
+      armUpper.castShadow = true;
+      grp.add(armUpper);
+
+      // 6. Sculpted dark aluminum cobra-head LED luminaire housing + warm glowing lens
+      const headBody = new T.Mesh(new T.BoxGeometry(1.18, 0.22, 0.52), poleDarkMat);
+      headBody.position.set(sideSign * 3.45, 10.48, 0);
+      headBody.castShadow = true;
+      grp.add(headBody);
+
+      const lens = new T.Mesh(new T.BoxGeometry(0.96, 0.08, 0.40), lampGlowMat);
+      lens.position.set(sideSign * 3.45, 10.34, 0);
+      grp.add(lens);
+
+      streamRoadGroup.add(grp);
+      // Register solid cylindrical pole base collision so the Raptor R never passes through!
+      pushCircleCollider(lx, lz, 0.48);
+    };
+
+    // 1. Stream ultra-crisp Highway chunks + gravel shoulders + smart split guardrails + detailed poles + cat-eye studs!
     for (let i = 0; i < ROAD_SEGMENTS.length; i++) {
       const s = ROAD_SEGMENTS[i];
       const apx = wx - s.ax;
@@ -1099,12 +1335,14 @@
       if (Math.hypot(wx - mx, wz - mz) > DRAW_DIST + 420) continue;
 
       const chunkLen = tEnd - tStart;
+      // Subtle per-road elevation micro-layering prevents Z-fighting where two highways meet!
+      const roadY = 0.14 + (i % 6) * 0.004;
 
-      // Raised desert gravel shoulder embankment under asphalt (zero z-fighting!)
-      const shGeo = new T.PlaneGeometry(34, chunkLen);
+      // Raised desert gravel shoulder embankment under asphalt (38 m wide, zero dune bleed!)
+      const shGeo = new T.PlaneGeometry(38, chunkLen);
       shGeo.rotateX(-Math.PI / 2);
       const sh = new T.Mesh(shGeo, shoulderMat);
-      sh.position.set(mx - originX, 0.05, mz - originZ);
+      sh.position.set(mx - originX, 0.045, mz - originZ);
       sh.rotation.y = s.yaw;
       sh.receiveShadow = true;
       streamRoadGroup.add(sh);
@@ -1117,86 +1355,123 @@
         uv.setY(vi, uv.getY(vi) * (chunkLen / 30));
       }
       const m = new T.Mesh(geo, roadMat);
-      m.position.set(mx - originX, 0.14, mz - originZ);
+      m.position.set(mx - originX, roadY, mz - originZ);
       m.rotation.y = s.yaw;
       m.receiveShadow = true;
       streamRoadGroup.add(m);
 
-      // Realistic roadside steel W-beam guardrails along nearby stretch
+      // Smart split W-beam steel guardrails with posts (open gaps at gas stations, checkpoints & junctions!)
       const nearStart = Math.max(tStart, proj - 950);
       const nearEnd = Math.min(tEnd, proj + 950);
       if (nearEnd > nearStart + 10) {
-        const gLen = nearEnd - nearStart;
-        const gMid = (nearStart + nearEnd) * 0.5;
-        for (const side of [-12.6, 12.6]) {
-          const rx = s.ax + s.ux * gMid + s.nx * side;
-          const rz = s.az + s.uz * gMid + s.nz * side;
-          const rail = new T.Mesh(new T.BoxGeometry(0.18, 0.34, gLen), railMat);
-          rail.position.set(rx - originX, 0.72, rz - originZ);
-          rail.rotation.y = s.yaw;
-          streamRoadGroup.add(rail);
+        const RAIL_STEP = 36;
+        const firstR = Math.floor(nearStart / RAIL_STEP) * RAIL_STEP;
+        for (let t = Math.max(nearStart, firstR); t < nearEnd; t += RAIL_STEP) {
+          const tB = Math.min(nearEnd, t + RAIL_STEP);
+          const segLen = tB - t;
+          if (segLen < 8) continue;
+          const rMidT = (t + tB) * 0.5;
+          const cx = s.ax + s.ux * rMidT;
+          const cz = s.az + s.uz * rMidT;
+          if (isRailGap(cx, cz)) continue;
+          for (const side of [-12.75, 12.75]) {
+            const rx = cx + s.nx * side;
+            const rz = cz + s.nz * side;
+            const rail = new T.Mesh(new T.BoxGeometry(0.22, 0.36, segLen), railMat);
+            rail.position.set(rx - originX, 0.72, rz - originZ);
+            rail.rotation.y = s.yaw;
+            rail.castShadow = true;
+            streamRoadGroup.add(rail);
+            // Galvanized steel support posts along guardrail
+            for (let pt = -segLen * 0.38; pt <= segLen * 0.38; pt += 12) {
+              const ptx = rx + s.ux * pt;
+              const ptz = rz + s.uz * pt;
+              const rPost = new T.Mesh(new T.BoxGeometry(0.14, 0.92, 0.14), poleDarkMat);
+              rPost.position.set(ptx - originX, 0.46, ptz - originZ);
+              rPost.rotation.y = s.yaw;
+              streamRoadGroup.add(rPost);
+            }
+            // Register SOLID OBB collider on every guardrail segment!
+            pushOBBCollider(rx, rz, s.ux, s.uz, s.nx, s.nz, segLen * 0.5, 0.32);
+          }
         }
 
-        // Reflective Cat's-Eye road studs (عيون القطط) + Desert Highway Lamp Poles
+        // Realistic Tapered Galvanized Desert Highway Streetlight Poles every 90 m
         const firstPost = Math.ceil(nearStart / 90) * 90;
         let idxP = Math.round(firstPost / 90);
         for (let t = firstPost; t < nearEnd; t += 90, idxP++) {
           const px = s.ax + s.ux * t;
           const pz = s.az + s.uz * t;
-          const side = idxP % 2 === 0 ? -13.6 : 13.6;
+          if (isRailGap(px, pz)) continue;
+          const side = idxP % 2 === 0 ? -13.9 : 13.9;
           const lx = px + s.nx * side;
           const lz = pz + s.nz * side;
-          const pole = new T.Mesh(new T.BoxGeometry(0.24, 9.2, 0.24), poleMat);
-          pole.position.set(lx - originX, 4.6, lz - originZ);
-          streamRoadGroup.add(pole);
-          const armDir = side > 0 ? -1 : 1;
-          const arm = new T.Mesh(new T.BoxGeometry(3.2, 0.18, 0.18), poleMat);
-          arm.position.set(lx + s.nx * armDir * 1.45 - originX, 9.0, lz + s.nz * armDir * 1.45 - originZ);
-          arm.rotation.y = s.yaw;
-          streamRoadGroup.add(arm);
-          const head = new T.Mesh(new T.BoxGeometry(1.1, 0.14, 0.45), lampGlowMat);
-          head.position.set(lx + s.nx * armDir * 2.65 - originX, 8.88, lz + s.nz * armDir * 2.65 - originZ);
-          head.rotation.y = s.yaw;
-          streamRoadGroup.add(head);
+          const armSign = side > 0 ? -1 : 1;
+          addDetailedStreetPole(lx, lz, s.yaw, s.nx * armSign, s.nz * armSign);
         }
 
-        // Cat's-eye reflectors every 22 m along center median & shoulders
-        const firstStud = Math.ceil(Math.max(tStart, proj - 420) / 22) * 22;
-        const lastStud = Math.min(tEnd, proj + 420);
+        // Reflective Cat's-Eye road studs (عيون القطط) every 22 m along center median & white edges
+        const firstStud = Math.ceil(Math.max(tStart, proj - 460) / 22) * 22;
+        const lastStud = Math.min(tEnd, proj + 460);
         for (let t = firstStud; t < lastStud; t += 22) {
           const sx = s.ax + s.ux * t;
           const sz = s.az + s.uz * t;
-          const stC = new T.Mesh(new T.BoxGeometry(0.26, 0.06, 0.26), studAmberMat);
-          stC.position.set(sx - originX, 0.17, sz - originZ);
+          const stC = new T.Mesh(new T.BoxGeometry(0.28, 0.06, 0.28), studAmberMat);
+          stC.position.set(sx - originX, roadY + 0.03, sz - originZ);
           streamRoadGroup.add(stC);
           for (const es of [-10.9, 10.9]) {
             const stW = new T.Mesh(new T.BoxGeometry(0.22, 0.05, 0.22), studWhiteMat);
-            stW.position.set(sx + s.nx * es - originX, 0.17, sz + s.nz * es - originZ);
+            stW.position.set(sx + s.nx * es - originX, roadY + 0.025, sz + s.nz * es - originZ);
             streamRoadGroup.add(stW);
           }
         }
       }
     }
 
-    // 1b. Scattered desert limestone boulders & sand rocks around car for authentic depth & speed feel!
-    const rockCell = 90;
+    // 1b. Sculpted Stratified Desert Rock Clusters with SOLID Collision!
+    const rockCell = 95;
     const rcX = Math.floor(wx / rockCell);
     const rcZ = Math.floor(wz / rockCell);
     for (let dx = -5; dx <= 5; dx++) {
       for (let dz = -5; dz <= 5; dz++) {
-        const rx = (rcX + dx + hash2(rcX + dx, rcZ + dz) * 0.85) * rockCell;
-        const rz = (rcZ + dz + hash2(rcZ + dz, rcX + dx) * 0.85) * rockCell;
-        if (nearestRoadDist(rx, rz).dist < 26) continue;
+        const cx = rcX + dx;
+        const cz = rcZ + dz;
+        const seed = hash2(cx * 1.37, cz * 2.13) * 100;
+        const rx = (cx + hash2(cx, cz) * 0.85) * rockCell;
+        const rz = (cz + hash2(cz, cx) * 0.85) * rockCell;
+        if (nearestRoadDist(rx, rz).dist < 28) continue;
         if (isSeaOrLake(rx, rz)) continue;
         const ry = terrainHeight(rx, rz);
-        const sc = 1.4 + hash2(rx, rz) * 4.2;
-        const rMesh = new T.Mesh(new T.DodecahedronGeometry(sc, 0), rockMat);
-        rMesh.position.set(rx - originX, ry + sc * 0.32, rz - originZ);
-        rMesh.scale.set(1.2 + hash2(rz, rx) * 0.8, 0.55 + hash2(rx, rx) * 0.4, 1.0 + hash2(rz, rz) * 0.7);
-        rMesh.rotation.set(hash2(rx, rz) * 3, hash2(rz, rx) * 3, 0);
-        rMesh.castShadow = sc > 2.6;
+        const sc = 1.6 + hash2(rx, rz) * 4.4;
+
+        // Hero weathered limestone boulder
+        const rGeo = makeSculptedRockGeo(seed, sc);
+        const rMesh = new T.Mesh(rGeo, rockMat);
+        rMesh.position.set(rx - originX, ry + sc * 0.22, rz - originZ);
+        rMesh.rotation.y = hash2(rz, rx) * Math.PI * 2;
+        rMesh.castShadow = true;
         rMesh.receiveShadow = true;
         streamRoadGroup.add(rMesh);
+        // Solid rock collider matching sculpted boulder footprint!
+        pushCircleCollider(rx, rz, sc * 0.90);
+
+        // 1-2 smaller companion desert rocks embedded around base for natural geological clusters
+        const subs = hash2(cx + 9, cz + 4) > 0.35 ? 2 : 1;
+        for (let si = 0; si < subs; si++) {
+          const sa = hash2(seed, si * 5.2) * Math.PI * 2;
+          const sd = sc * (0.95 + hash2(si, seed) * 0.75);
+          const sRad = sc * (0.34 + hash2(seed + si, 9.1) * 0.24);
+          const sGeo = makeSculptedRockGeo(seed + si * 11.7, sRad);
+          const sMesh = new T.Mesh(sGeo, rockMat);
+          const sxw = rx + Math.cos(sa) * sd;
+          const szw = rz + Math.sin(sa) * sd;
+          sMesh.position.set(sxw - originX, terrainHeight(sxw, szw) + sRad * 0.16, szw - originZ);
+          sMesh.rotation.y = sa;
+          sMesh.castShadow = sRad > 1.3;
+          sMesh.receiveShadow = true;
+          streamRoadGroup.add(sMesh);
+          if (sRad > 1.15) pushCircleCollider(sxw, szw, sRad * 0.85);
+        }
       }
     }
 
@@ -1225,13 +1500,25 @@
       const gov = GOVERNORATES[i];
       const dist = Math.hypot(wx - gov.x, wz - gov.z);
       if (dist < 2400) {
-        // City name entrance sign board
+        // Seamless paved asphalt intersection roundabout disc (eliminates Z-fighting where roads meet!)
+        const hub = new T.Mesh(new T.CircleGeometry(30, 32).rotateX(-Math.PI / 2), junctionMat);
+        hub.position.set(gov.x - originX, 0.168, gov.z - originZ);
+        hub.receiveShadow = true;
+        streamRoadGroup.add(hub);
+
+        // City name entrance sign board placed cleanly beside highway on a twin-steel pedestal
         const sign = new T.Mesh(
           new T.BoxGeometry(16, 4.2, 0.45),
           new T.MeshBasicMaterial({ map: makeSignTexture("أهلاً بكم في " + gov.name, gov.capital, "#0b5c34", "#fff") })
         );
         sign.position.set(gov.x - originX, 8.2, gov.z - originZ + 110);
         streamCityGroup.add(sign);
+        for (const sx of [-6.4, 6.4]) {
+          const sp = new T.Mesh(new T.CylinderGeometry(0.22, 0.26, 7.6, 8), poleDarkMat);
+          sp.position.set(gov.x - originX + sx, 3.8, gov.z - originZ + 110);
+          streamCityGroup.add(sp);
+          pushCircleCollider(gov.x + sx, gov.z + 110, 0.42);
+        }
 
         // Streamed apartment/tower blocks arranged safely off the central highway
         const count = gov.size * 10;
@@ -1499,39 +1786,101 @@
       outObj.hit = true;
       return outObj;
     },
-    // Soft building collision inside active streamed governorate blocks
-    resolveCollisions(carPos, vel) {
-      const wx = originX + carPos.x;
-      const wz = originZ + carPos.z;
-      const rad = 2.2;
-      let hit = false;
-      for (let i = 0; i < activeColliders.length; i++) {
-        const c = activeColliders[i];
-        const cx = Math.max(c.minX, Math.min(c.maxX, wx));
-        const cz = Math.max(c.minZ, Math.min(c.maxZ, wz));
-        const dx = wx - cx;
-        const dz = wz - cz;
-        const d2 = dx * dx + dz * dz;
-        if (d2 < rad * rad) {
-          const d = Math.sqrt(d2) || 0.01;
-          const nx = dx / d;
-          const nz = dz / d;
-          carPos.x += nx * (rad - d);
-          carPos.z += nz * (rad - d);
-          const vn = vel.x * nx + vel.z * nz;
-          if (vn < 0) {
-            vel.x -= 1.4 * vn * nx;
-            vel.z -= 1.4 * vn * nz;
-            vel.multiplyScalar(0.75);
+    // Solid multi-point bumper collision: buildings (AABB), poles/rocks/columns (Circle), guardrails/pumps/booths/barriers (OBB)
+    resolveCollisions(carPos, vel, fwdDir) {
+      const fX = fwdDir ? fwdDir.x : 0;
+      const fZ = fwdDir ? fwdDir.z : 1;
+      // Front & rear bumper test circles along the 5.9 m Raptor R chassis!
+      const pts = fwdDir ? [
+        { ox: fX * 1.55, oz: fZ * 1.55, r: 1.25 },
+        { ox: -fX * 1.55, oz: -fZ * 1.55, r: 1.25 },
+      ] : [
+        { ox: 0, oz: 0, r: 1.85 },
+      ];
+      let hit = null;
+
+      const pushOut = (nx, nz, pen) => {
+        carPos.x += nx * pen;
+        carPos.z += nz * pen;
+        const vn = vel.x * nx + vel.z * nz;
+        if (vn < 0) {
+          vel.x -= 1.38 * vn * nx;
+          vel.z -= 1.38 * vn * nz;
+          vel.multiplyScalar(0.76);
+        }
+        hit = { nx, nz };
+      };
+
+      for (let iter = 0; iter < 2; iter++) {
+        for (let pi = 0; pi < pts.length; pi++) {
+          const p = pts[pi];
+          const wx = originX + carPos.x + p.ox;
+          const wz = originZ + carPos.z + p.oz;
+          const rad = p.r;
+
+          // 1. Governorate apartment/tower blocks (AABB)
+          for (let i = 0; i < activeColliders.length; i++) {
+            const c = activeColliders[i];
+            const cx = Math.max(c.minX, Math.min(c.maxX, wx));
+            const cz = Math.max(c.minZ, Math.min(c.maxZ, wz));
+            const dx = wx - cx;
+            const dz = wz - cz;
+            const d2 = dx * dx + dz * dz;
+            if (d2 < rad * rad) {
+              const d = Math.sqrt(d2) || 0.01;
+              pushOut(dx / d, dz / d, rad - d);
+            }
           }
-          hit = true;
+
+          // 2. Streetlight poles, sculpted desert rocks, gas canopy columns, pylons, checkpoint posts (Circle)
+          for (let i = 0; i < activeCircleColliders.length; i++) {
+            const c = activeCircleColliders[i];
+            const dx = wx - c.x;
+            const dz = wz - c.z;
+            const sumR = rad + c.r;
+            const d2 = dx * dx + dz * dz;
+            if (d2 < sumR * sumR) {
+              const d = Math.sqrt(d2) || 0.01;
+              pushOut(dx / d, dz / d, sumR - d);
+            }
+          }
+
+          // 3. Guardrails, gas shop, fuel pump islands, checkpoint booths & jersey barriers (Oriented Box OBB)
+          for (let i = 0; i < activeOBBColliders.length; i++) {
+            const o = activeOBBColliders[i];
+            const relX = wx - o.cx;
+            const relZ = wz - o.cz;
+            const u = relX * o.ux + relZ * o.uz;
+            const v = relX * o.nx + relZ * o.nz;
+            const cu = Math.max(-o.halfLen, Math.min(o.halfLen, u));
+            const cv = Math.max(-o.halfWid, Math.min(o.halfWid, v));
+            const du = u - cu;
+            const dv = v - cv;
+            const d2 = du * du + dv * dv;
+            if (d2 < rad * rad) {
+              const d = Math.sqrt(d2) || 0.001;
+              let lnx = du / d;
+              let lnz = dv / d;
+              if (d < 0.005) {
+                if (o.halfLen - Math.abs(u) < o.halfWid - Math.abs(v)) {
+                  lnx = u >= 0 ? 1 : -1; lnz = 0;
+                } else {
+                  lnx = 0; lnz = v >= 0 ? 1 : -1;
+                }
+              }
+              pushOut(lnx * o.ux + lnz * o.nx, lnx * o.uz + lnz * o.nz, rad - d);
+            }
+          }
         }
       }
+
       // World border clamping (1,220 km × 1,100 km)
-      if (wx < WORLD_MIN_X + 100) { carPos.x += WORLD_MIN_X + 100 - wx; vel.x = Math.abs(vel.x) * 0.4; }
-      if (wx > WORLD_MAX_X - 100) { carPos.x -= wx - (WORLD_MAX_X - 100); vel.x = -Math.abs(vel.x) * 0.4; }
-      if (wz < WORLD_MIN_Z + 100) { carPos.z += WORLD_MIN_Z + 100 - wz; vel.z = Math.abs(vel.z) * 0.4; }
-      if (wz > WORLD_MAX_Z - 100) { carPos.z -= wz - (WORLD_MAX_Z - 100); vel.z = -Math.abs(vel.z) * 0.4; }
+      const wxC = originX + carPos.x;
+      const wzC = originZ + carPos.z;
+      if (wxC < WORLD_MIN_X + 100) { carPos.x += WORLD_MIN_X + 100 - wxC; vel.x = Math.abs(vel.x) * 0.4; }
+      if (wxC > WORLD_MAX_X - 100) { carPos.x -= wxC - (WORLD_MAX_X - 100); vel.x = -Math.abs(vel.x) * 0.4; }
+      if (wzC < WORLD_MIN_Z + 100) { carPos.z += WORLD_MIN_Z + 100 - wzC; vel.z = Math.abs(vel.z) * 0.4; }
+      if (wzC > WORLD_MAX_Z - 100) { carPos.z -= wzC - (WORLD_MAX_Z - 100); vel.z = -Math.abs(vel.z) * 0.4; }
       return hit;
     },
     // Floating-origin rebase to keep WebGL 32-bit floats razor-sharp everywhere across Egypt!
