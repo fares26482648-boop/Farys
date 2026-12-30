@@ -57,7 +57,7 @@ canvas{display:block;width:100vw;height:100vh}
     <div class="grp">
       <span class="grp-label">الطلاء</span>
       <div class="swatches">
-        <button class="sw" data-paint="obsidian" title="أسود أوبسيديان" style="background:linear-gradient(135deg,#2a2f36,#0c0e11)" type="button"></button>
+        <button class="sw" data-paint="original" title="اللون الأصلي" style="background:linear-gradient(135deg,#424448,#1a1b1e)" type="button"></button>
         <button class="sw" data-paint="orange" title="برتقالي رابتور" style="background:linear-gradient(135deg,#ff6a1a,#a62c06)" type="button"></button>
         <button class="sw" data-paint="silver" title="رمادي تيتانيوم" style="background:linear-gradient(135deg,#9aa3ad,#4c535b)" type="button"></button>
         <button class="sw" data-paint="white" title="أبيض لؤلؤي" style="background:linear-gradient(135deg,#ffffff,#c8d0d8)" type="button"></button>
@@ -101,23 +101,23 @@ const isSoftwareGl=(()=>{
 })();
 const LOW=matchMedia('(pointer:coarse)').matches;
 
-const savedPrefs=(()=>{try{return JSON.parse(localStorage.getItem('raptor_testmap')||'{}')}catch(e){return{}}})();
+const savedPrefs=(()=>{try{return JSON.parse(localStorage.getItem('raptor_testmap_v2')||'{}')}catch(e){return{}}})();
 const PAINT_PRESETS={
-  obsidian:{hex:0x161a20,metal:.82,rough:.16,coat:1.0,coatR:.014,env:1.95},
+  original:{orig:true,metal:.68,rough:.26,coat:1.0,coatR:.022,env:2.05},
   orange:{hex:0xdc460a,metal:.62,rough:.18,coat:1.0,coatR:.015,env:1.85},
   silver:{hex:0x949ea8,metal:.90,rough:.15,coat:1.0,coatR:.014,env:2.0},
   white:{hex:0xdde2e8,metal:.24,rough:.16,coat:1.0,coatR:.014,env:1.75},
   blue:{hex:0x1152ad,metal:.76,rough:.16,coat:1.0,coatR:.014,env:1.95},
   red:{hex:0xa61318,metal:.68,rough:.17,coat:1.0,coatR:.015,env:1.90}
 };
-let paintMode=PAINT_PRESETS[savedPrefs.paint]?savedPrefs.paint:'orange';
+let paintMode=PAINT_PRESETS[savedPrefs.paint]?savedPrefs.paint:'original';
 let lightsOn=typeof savedPrefs.lights==='boolean'?savedPrefs.lights:true;
 let tcs=typeof savedPrefs.tcs==='boolean'?savedPrefs.tcs:true;
 let camMode=0;
-function savePrefs(){try{localStorage.setItem('raptor_testmap',JSON.stringify({paint:paintMode,lights:lightsOn,tcs}))}catch(e){}}
+function savePrefs(){try{localStorage.setItem('raptor_testmap_v2',JSON.stringify({paint:paintMode,lights:lightsOn,tcs}))}catch(e){}}
 
 // ---------- Ultra-Clean Proving Ground Renderer ----------
-const R=new T.WebGLRenderer({antialias:!isSoftwareGl,powerPreference:'high-performance',stencil:false});
+const R=new T.WebGLRenderer({antialias:!isSoftwareGl,alpha:false,powerPreference:'high-performance',stencil:false,preserveDrawingBuffer:false});
 const MAX_ANISO=R.capabilities.getMaxAnisotropy();
 R.outputEncoding=T.sRGBEncoding;
 R.toneMapping=T.ACESFilmicToneMapping;
@@ -163,13 +163,20 @@ S.add(sky);
   const es=new T.Scene();
   const smSky=new T.Mesh(new T.SphereGeometry(100,32,20),skyMat);
   es.add(smSky);
-  const flGeo=new T.PlaneGeometry(200,200);flGeo.rotateX(-Math.PI/2);
-  const flMat=new T.MeshBasicMaterial({color:0x383c42});
+  const flGeo=new T.PlaneGeometry(220,220);flGeo.rotateX(-Math.PI/2);
+  const flMat=new T.MeshBasicMaterial({color:0x2e3238});
   const fl=new T.Mesh(flGeo,flMat);fl.position.y=-14;es.add(fl);
+  // Crisp softbox sky highlight bands for liquid-smooth automotive body panel reflections
+  const stripGeo=new T.PlaneGeometry(90,10);
+  const stripM1=new T.MeshBasicMaterial({color:0xfff6e8,side:T.DoubleSide});
+  const s1=new T.Mesh(stripGeo,stripM1);s1.position.set(28,34,12);s1.lookAt(0,0,0);es.add(s1);
+  const stripM2=new T.MeshBasicMaterial({color:0xd8ebff,side:T.DoubleSide});
+  const s2=new T.Mesh(stripGeo,stripM2);s2.position.set(-34,26,-16);s2.lookAt(0,0,0);es.add(s2);
   const pmrem=new T.PMREMGenerator(R);
-  S.environment=pmrem.fromScene(es,0.02).texture;
+  S.environment=pmrem.fromScene(es,0.018).texture;
   pmrem.dispose();
-  smSky.geometry.dispose();flGeo.dispose();flMat.dispose();
+  [smSky.geometry,flGeo,stripGeo].forEach(g=>g.dispose());
+  [flMat,stripM1,stripM2].forEach(m=>m.dispose());
 }
 
 // Balanced Daylight Lighting Rig
@@ -178,11 +185,12 @@ S.add(hemi);
 const sun=new T.DirectionalLight(0xfff6e8,2.25);
 sun.castShadow=!isSoftwareGl;
 sun.shadow.mapSize.set(LOW?1024:2048,LOW?1024:2048);
-Object.assign(sun.shadow.camera,{left:-20,right:20,top:20,bottom:-20,near:1,far:120});
+Object.assign(sun.shadow.camera,{left:-18,right:18,top:18,bottom:-18,near:1,far:120});
 sun.shadow.bias=-0.00035;
 sun.shadow.normalBias=0.04;
 sun.shadow.radius=1.8;
 S.add(sun,sun.target);
+const rimLight=new T.DirectionalLight(0xd8ecff,0.55);rimLight.position.set(-22,14,-28);S.add(rimLight);
 
 // ---------- Engineered Proving Ground Height Function H(x, z) ----------
 // Single source of truth for BOTH terrain mesh & 4-wheel suspension physics!
@@ -621,11 +629,13 @@ addEventListener('pointermove',e=>{if(drag!=null){yaw=cl(yaw-(e.clientX-drag)*.0
 
 const paintMats=[],frontLightMats=[],rearLightMats=[],markerMats=[],revLightMats=[],headSpots=[];
 let _lastLightKey='';
+let origPaintColor=null;
 function applyPaint(name){
-  const p=PAINT_PRESETS[name]||PAINT_PRESETS.orange;
+  const p=PAINT_PRESETS[name]||PAINT_PRESETS.original;
   paintMode=name;
   paintMats.forEach(m=>{
-    m.color.setHex(p.hex).convertSRGBToLinear();
+    if(p.orig&&origPaintColor)m.color.copy(origPaintColor);
+    else if(p.hex!=null)m.color.setHex(p.hex).convertSRGBToLinear();
     m.metalness=p.metal;m.roughness=p.rough;
     m.clearcoat=p.coat;m.clearcoatRoughness=p.coatR;
     m.envMapIntensity=p.env;m.needsUpdate=true;
@@ -653,9 +663,12 @@ function upgradeCarMaterial(o){
   const nm=s.name||'';
   if(nm==='RaptorPaaint'){
     if(!s.userData.up){
-      const pp=PAINT_PRESETS[paintMode]||PAINT_PRESETS.orange;
+      // Preserve the GLB's 100% authentic original factory color!
+      if(!origPaintColor)origPaintColor=s.color.clone();
+      const pp=PAINT_PRESETS[paintMode]||PAINT_PRESETS.original;
+      const col=pp.orig?origPaintColor.clone():new T.Color(pp.hex).convertSRGBToLinear();
       const m=new T.MeshPhysicalMaterial({
-        name:nm,color:new T.Color(pp.hex).convertSRGBToLinear(),side:s.side,
+        name:nm,color:col,side:s.side,
         metalness:pp.metal,roughness:pp.rough,clearcoat:pp.coat,clearcoatRoughness:pp.coatR,
         reflectivity:1.0,envMapIntensity:pp.env
       });
@@ -667,7 +680,7 @@ function upgradeCarMaterial(o){
       s.userData.up=new T.MeshPhysicalMaterial({
         name:nm,color:new T.Color(0x07121a),metalness:.18,roughness:.02,
         clearcoat:1.0,clearcoatRoughness:.015,reflectivity:1.0,
-        transparent:true,opacity:.38,depthWrite:false,envMapIntensity:2.2,side:s.side
+        transparent:true,opacity:.42,depthWrite:false,envMapIntensity:2.4,side:s.side
       });
     }
     o.material=s.userData.up;o.castShadow=false;
@@ -690,13 +703,13 @@ function upgradeCarMaterial(o){
       });
     }
     o.material=s.userData.up;
-  }else if(nm==='Rim_T'){s.metalness=.95;s.roughness=.11;s.envMapIntensity=2.05;boostNormal(s,1.0)}
+  }else if(nm==='Rim_T'){s.metalness=.96;s.roughness=.10;s.envMapIntensity=2.2;boostNormal(s,1.05)}
   else if(nm==='Breaks'){s.metalness=.92;s.roughness=.22;s.envMapIntensity=1.60;boostNormal(s,1.05)}
   else if(nm==='Exhaust'){s.metalness=.94;s.roughness=.18;s.envMapIntensity=1.90}
   else if(nm==='Logo'||nm==='Logo_D'){s.metalness=.96;s.roughness=.10;s.envMapIntensity=2.15;boostNormal(s,1.05)}
   else if(nm==='Light'){s.metalness=.88;s.roughness=.10;s.envMapIntensity=2.0;boostNormal(s,1.0)}
-  else if(nm==='tire'){s.metalness=0;s.roughness=.91;s.envMapIntensity=.26;boostNormal(s,1.15)}
-  else if(nm==='RaptorMAT'){s.metalness=.48;s.roughness=.40;s.envMapIntensity=1.25}
+  else if(nm==='tire'){s.metalness=0;s.roughness=.93;s.envMapIntensity=.22;boostNormal(s,1.2)}
+  else if(nm==='RaptorMAT'){s.metalness=.32;s.roughness=.52;s.envMapIntensity=.95}
   else if(nm==='RaptorGrille_F'||nm==='Raptorgrid_a'||nm==='Raptorgrid_B'){s.metalness=.62;s.roughness=.34;s.envMapIntensity=1.45;boostNormal(s,1.1)}
   else if(nm==='Suspension'||nm==='RaptorMETAL_ENG'){s.metalness=.84;s.roughness=.24;s.envMapIntensity=1.65;boostNormal(s,1.05)}
   else if(nm==='Leather_Int'){
@@ -727,13 +740,7 @@ async function load(){
   model.traverse(o=>{if(o.isMesh){o.castShadow=o.receiveShadow=true;upgradeCarMaterial(o)}});
   car.add(model);car.updateMatrixWorld(true);
 
-  const caliperMat=new T.MeshPhysicalMaterial({
-    name:'RaptorCaliperRed',color:new T.Color(0xb81a14).convertSRGBToLinear(),
-    metalness:.42,roughness:.22,clearcoat:1.0,clearcoatRoughness:.06,envMapIntensity:1.65
-  });
-  ['Object_438','Object_441','Object_444','Object_447'].forEach(nm=>{
-    const o=model.getObjectByName(nm);if(o&&o.isMesh)o.material=caliperMat;
-  });
+  // Keep original factory brake caliper material & texture from GLB
 
   const grilleBoxes=[];
   model.traverse(o=>{
@@ -859,7 +866,7 @@ function tick(){
       _sd.copy(_cfwd).applyAxisAngle(_cup,yaw);
       _cwant.copy(car.position).addScaledVector(_sd,-8.2);
       _cwant.y+=2.5;_cwant.y=Math.max(_cwant.y,H(_cwant.x,_cwant.z)+0.9);
-      cam.position.lerp(_cwant,1-Math.exp(-7*dt));
+      cam.position.lerp(_cwant,1-Math.exp(-8.5*dt));
       _clook.copy(car.position);_clook.y+=0.55;cam.lookAt(_clook);
     }else if(camMode===1){
       cam.position.copy(local(0.45,0.82,0.2));
@@ -877,10 +884,10 @@ function tick(){
     if(shake>0.0005){shake*=Math.exp(-6*dt);cam.position.x+=(Math.random()-.5)*shake;cam.position.y+=(Math.random()-.5)*shake}else shake=0;
     const targetFov=(camMode===1?72:60)+Math.min(spd*0.18,9);
     if(Math.abs(targetFov-lastFov)>0.05){lastFov=targetFov;cam.fov=targetFov;cam.updateProjectionMatrix()}
-    sun.target.position.set(Math.round(car.position.x*4)/4,Math.round(car.position.y*4)/4,Math.round(car.position.z*4)/4);
+    sun.target.position.set(Math.round(car.position.x*8)/8,Math.round(car.position.y*8)/8,Math.round(car.position.z*8)/8);
     sun.position.copy(sun.target.position).addScaledVector(sunDir,55);
     if(ac){const q=rpm/60*4;osc.frequency.value=q/2;osc2.frequency.value=q/4+1;filt.frequency.value=300+rpm*.25;gain.gain.value=(keys.KeyW||keys.ArrowUp)?.085:.04}
-    if(++frame%4===0){$('kmh').textContent=Math.round(spd*3.6);$('gear').textContent=(gearN<0?'R':'D'+gearN)+(tcs?' · TCS':'');$('rpm').style.width=(rpm/70)+'%'}
+    if(++frame%6===0){$('kmh').textContent=Math.round(spd*3.6);$('gear').textContent=(gearN<0?'R':'D'+gearN)+(tcs?' · TCS':'');$('rpm').style.width=(rpm/70)+'%'}
   }
   sky.position.copy(cam.position);
   R.render(S,cam);
