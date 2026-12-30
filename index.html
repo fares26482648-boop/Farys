@@ -365,7 +365,7 @@ groundMat.onBeforeCompile=sh=>{
     dummy.position.set(x,0,z);dummy.rotation.set(0,0,0);dummy.scale.setScalar(1);dummy.updateMatrix();
     cones.setMatrixAt(i,dummy.matrix);bases.setMatrixAt(i,dummy.matrix);bands.setMatrixAt(i,dummy.matrix);
   }
-  cones.computeBoundingSphere();bases.computeBoundingSphere();bands.computeBoundingSphere();
+  cones.frustumCulled=false;bases.frustumCulled=false;bands.frustumCulled=false;
   cones.castShadow=true;cones.receiveShadow=true;
   S.add(cones,bases,bands);
 
