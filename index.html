@@ -38,9 +38,9 @@ canvas{display:block;width:100vw;height:100vh}
   .sep{display:none}
   #dock{gap:6px 8px;padding:6px 10px}
 }
-</style></head><body>
+.swatches{display:flex;align-items:center;gap:4px}.sw{width:17px;height:17px;border-radius:50%;border:2px solid rgba(255,255,255,.32);padding:0;cursor:pointer;transition:transform .14s,border-color .14s}.sw:hover{transform:scale(1.14)}.sw.on{border-color:#ff9447;transform:scale(1.18);box-shadow:0 0 0 1px #111}#dockWrap{max-width:min(980px,calc(100vw - 24px))}</style></head><body>
 <div class="h" id="load">بجهّز المحاكي بدقة 4K…</div>
-<div class="h" id="info"><b id="lap"></b><br><span id="best"></span><small>WASD أو الأسهم للقيادة · Space فرامل يد · C الكاميرا · اسحب بالماوس للالتفات<br>R إصلاح وإعادة · T مانع الانزلاق · M الصوت · H إخفاء الشريط</small></div>
+<div class="h" id="info"><b id="lap"></b><br><span id="best"></span><small>WASD أو الأسهم للقيادة · Space فرامل يد · C الكاميرا · اسحب بالماوس للالتفات<br>R إصلاح وإعادة · L الأنوار · T مانع الانزلاق · M الصوت · H إخفاء</small></div>
 <div class="h" id="speed"><div><span id="kmh">0</span><span class="unit">KM/H</span></div><div id="gear"></div><div id="bar"><div id="rpm"></div></div></div>
 <div id="dockWrap">
   <button id="dockToggle" type="button" title="إظهار أو إخفاء الإعدادات (H)">▾ إخفاء الإعدادات</button>
@@ -64,6 +64,22 @@ canvas{display:block;width:100vw;height:100vh}
       <button class="chip" data-tod="desert" type="button">شمس الصحراء</button>
       <button class="chip" data-tod="noon" type="button">ظهيرة صافية</button>
       <button class="chip" data-tod="sunset" type="button">غروب</button>
+    </div>
+    <span class="sep"></span>
+    <div class="grp">
+      <span class="grp-label">الطلاء</span>
+      <div class="swatches">
+        <button class="sw" data-paint="obsidian" title="أسود أوبسيديان" style="background:linear-gradient(135deg,#2a2f36,#0c0e11)" type="button"></button>
+        <button class="sw" data-paint="orange" title="برتقالي رابتور" style="background:linear-gradient(135deg,#ff6a1a,#a62c06)" type="button"></button>
+        <button class="sw" data-paint="silver" title="رمادي تيتانيوم" style="background:linear-gradient(135deg,#9aa3ad,#4c535b)" type="button"></button>
+        <button class="sw" data-paint="white" title="أبيض لؤلؤي" style="background:linear-gradient(135deg,#ffffff,#c8d0d8)" type="button"></button>
+        <button class="sw" data-paint="blue" title="أزرق فيلوسيتي" style="background:linear-gradient(135deg,#2979e6,#0d3673)" type="button"></button>
+        <button class="sw" data-paint="red" title="أحمر سباقات" style="background:linear-gradient(135deg,#d92626,#6e0c0c)" type="button"></button>
+      </div>
+    </div>
+    <span class="sep"></span>
+    <div class="grp">
+      <button class="chip" id="lightsBtn" type="button">الأنوار</button>
     </div>
     <span class="sep"></span>
     <div class="grp">
@@ -100,8 +116,18 @@ const LOW=matchMedia('(pointer:coarse)').matches;
 const savedPrefs=(()=>{try{return JSON.parse(localStorage.getItem('raptor_prefs')||'{}')}catch(e){return{}}})();
 let qualityMode=['ultra','high','smooth'].includes(savedPrefs.q)?savedPrefs.q:(LOW?'high':'ultra');
 let todMode=['desert','noon','sunset'].includes(savedPrefs.tod)?savedPrefs.tod:'desert';
+const PAINT_PRESETS={
+  obsidian:{hex:0x14171c,metal:.80,rough:.20,coat:1.0,coatR:.018,env:2.1},
+  orange:{hex:0xd94308,metal:.66,rough:.22,coat:1.0,coatR:.020,env:1.95},
+  silver:{hex:0x8c959e,metal:.90,rough:.18,coat:1.0,coatR:.018,env:2.15},
+  white:{hex:0xd8dde2,metal:.28,rough:.20,coat:1.0,coatR:.018,env:1.85},
+  blue:{hex:0x0f499c,metal:.78,rough:.20,coat:1.0,coatR:.018,env:2.05},
+  red:{hex:0x9e1116,metal:.70,rough:.21,coat:1.0,coatR:.019,env:2.0}
+};
+let paintMode=PAINT_PRESETS[savedPrefs.paint]?savedPrefs.paint:'obsidian';
+let lightsOn=typeof savedPrefs.lights==='boolean'?savedPrefs.lights:true;
 let sharpAmt=typeof savedPrefs.sharp==='number'?cl(savedPrefs.sharp,0,1):0.5;
-function savePrefs(){try{localStorage.setItem('raptor_prefs',JSON.stringify({q:qualityMode,tod:todMode,sharp:sharpAmt}))}catch(e){}}
+function savePrefs(){try{localStorage.setItem('raptor_prefs',JSON.stringify({q:qualityMode,tod:todMode,sharp:sharpAmt,paint:paintMode,lights:lightsOn}))}catch(e){}}
 
 // ---------- Photorealistic Desert Shaders (Zero Noise / High Clarity) ----------
 const SKY_FS=`uniform vec3 sd,uZen,uMid,uHor,uSunCol,uCloudTint;uniform float disk,uCloudAmt;varying vec3 p;
@@ -372,10 +398,10 @@ S.add(hemi);
 const sun=new T.DirectionalLight(0xffe4be,2.65);
 sun.castShadow=!isSoftwareGl;
 sun.shadow.mapSize.set(LOW?2048:4096,LOW?2048:4096);
-Object.assign(sun.shadow.camera,{left:-19,right:19,top:19,bottom:-19,near:1,far:140});
-sun.shadow.bias=-.0002;
-sun.shadow.normalBias=.025;
-sun.shadow.radius=1.6;
+Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14,near:1,far:130});
+sun.shadow.bias=-.00018;
+sun.shadow.normalBias=.016;
+sun.shadow.radius=1.25;
 S.add(sun,sun.target);
 
 // terrain: one height function drives both the mesh and the physics
@@ -551,6 +577,7 @@ function press(k,d,rep){
   if(k=='KeyT')tcs=!tcs;
   if(k=='KeyM'&&ac)ac.state=='running'?ac.suspend():ac.resume();
   if(k=='KeyH')toggleDock();
+  if(k=='KeyL'){lightsOn=!lightsOn;syncCarLights();syncDockUI();savePrefs()}
 }
 document.querySelectorAll('#touch button').forEach(b=>{
   b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);press(b.dataset.k,true)};
@@ -689,6 +716,99 @@ R.domElement.onpointerdown=e=>{drag=e.clientX};
 addEventListener('pointerup',()=>drag=null);
 addEventListener('pointermove',e=>{if(drag!=null){yaw=cl(yaw-(e.clientX-drag)*.006,-2.2,2.2);drag=e.clientX}});
 
+// ---------- Procedural Metallic Paint Flake Normal Map (512x512) ----------
+function flakeNormalTex(){
+  const N=isSoftwareGl?256:512,d=new Uint8Array(N*N*4);
+  let seed=918273;
+  const rnd=()=>{seed=(seed*1664525+1013904223)>>>0;return seed/4294967296};
+  for(let i=0;i<N*N;i++){
+    // Ultra-fine subtle metallic mica micro-orientation
+    const spark=rnd()<.22?1.0:0.28;
+    const gx=(rnd()*2-1)*38*spark;
+    const gy=(rnd()*2-1)*38*spark;
+    const o=i*4;
+    d[o]=cl(128+gx,0,255);
+    d[o+1]=cl(128+gy,0,255);
+    d[o+2]=255;
+    d[o+3]=255;
+  }
+  const t=new T.DataTexture(d,N,N,T.RGBAFormat);
+  t.wrapS=t.wrapT=T.RepeatWrapping;
+  t.repeat.set(20,20);
+  t.magFilter=T.LinearFilter;
+  t.minFilter=T.LinearMipmapLinearFilter;
+  t.generateMipmaps=true;
+  t.anisotropy=MAX_ANISO;
+  t.needsUpdate=true;
+  return t;
+}
+const FLAKE_NRM=flakeNormalTex();
+
+// Live CubeCamera reflection probe (desktop GPU only — reflects real road, dunes, mesas & sky!)
+const cubeRT=(!isSoftwareGl&&HDR)?new T.WebGLCubeRenderTarget(256,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter}):null;
+const cubeCam=cubeRT?new T.CubeCamera(0.4,1500,cubeRT):null;
+let lastProbePos=V(9999,9999,9999),probeTimer=0;
+function updateCarReflections(force){
+  if(!cubeCam||!ready)return;
+  if(!force&&car.position.distanceTo(lastProbePos)<28&&probeTimer<6.0)return;
+  probeTimer=0;lastProbePos.copy(car.position);
+  const vis=car.visible;car.visible=false;
+  const bvis=blob.visible;blob.visible=false;
+  const prevRT=R.getRenderTarget();
+  const prevSkyPos=sky.position.clone();
+  cubeCam.position.set(car.position.x,car.position.y+0.7,car.position.z);
+  sky.position.copy(cubeCam.position);
+  cubeCam.update(R,S);
+  sky.position.copy(prevSkyPos);
+  const nextEnv=pmremGen.fromCubemap(cubeRT.texture);
+  if(envRT)envRT.dispose();
+  envRT=nextEnv;
+  S.environment=envRT.texture;
+  R.setRenderTarget(prevRT);
+  car.visible=vis;blob.visible=bvis;
+}
+
+// Vehicle PBR refs for live paint switching & dynamic lights
+const paintMats=[],frontLightMats=[],rearLightMats=[],markerMats=[],headSpots=[];
+const exhaustTips=[];
+let caliperMatShared=null;
+
+function applyPaint(name){
+  const p=PAINT_PRESETS[name]||PAINT_PRESETS.obsidian;
+  paintMode=name;
+  paintMats.forEach(m=>{
+    m.color.setHex(p.hex).convertSRGBToLinear();
+    m.metalness=p.metal;
+    m.roughness=p.rough;
+    m.clearcoat=p.coat;
+    m.clearcoatRoughness=p.coatR;
+    m.envMapIntensity=p.env;
+    m.needsUpdate=true;
+  });
+  syncDockUI();
+  savePrefs();
+}
+
+function syncCarLights(braking){
+  const night=todMode==='sunset';
+  const fInt=lightsOn?(night?4.2:2.1):0.18;
+  const rBase=lightsOn?(night?2.6:1.35):0.25;
+  const rInt=braking?5.5:rBase;
+  frontLightMats.forEach(m=>{
+    m.emissive.setHex(0xfff4e0);
+    m.emissiveIntensity=fInt;
+  });
+  rearLightMats.forEach(m=>{
+    m.emissive.setHex(0xff1408);
+    m.emissiveIntensity=rInt;
+  });
+  markerMats.forEach(m=>{
+    m.emissiveIntensity=lightsOn?(night?3.4:2.0):0.08;
+  });
+  const spotInt=lightsOn?(night?3.8:0.65):0;
+  headSpots.forEach(sp=>{sp.intensity=spotInt});
+}
+
 // ---------- PBR Automotive Material Upgrade ----------
 function upgradeTex(t){
   if(!t)return;
@@ -697,6 +817,9 @@ function upgradeTex(t){
   t.minFilter=T.LinearMipmapLinearFilter;
   t.needsUpdate=true;
 }
+function boostNormal(m,x,y){
+  if(m.normalMap&&m.normalScale)m.normalScale.set(x,y!=null?y:x);
+}
 function upgradeCarMaterial(o){
   const s=o.material;
   if(!s)return;
@@ -704,19 +827,30 @@ function upgradeCarMaterial(o){
   const nm=s.name||'';
   if(nm==='RaptorPaaint'){
     if(!s.userData.up){
-      s.userData.up=new T.MeshPhysicalMaterial({
-        name:nm,color:s.color,map:s.map,normalMap:s.normalMap,side:s.side,
-        metalness:.72,roughness:.24,clearcoat:1.0,clearcoatRoughness:.025,
-        reflectivity:1.0,envMapIntensity:1.75
+      const pp=PAINT_PRESETS[paintMode]||PAINT_PRESETS.obsidian;
+      const m=new T.MeshPhysicalMaterial({
+        name:nm,
+        color:new T.Color(pp.hex).convertSRGBToLinear(),
+        side:s.side,
+        normalMap:FLAKE_NRM,
+        normalScale:new T.Vector2(0.14,0.14),
+        metalness:pp.metal,
+        roughness:pp.rough,
+        clearcoat:pp.coat,
+        clearcoatRoughness:pp.coatR,
+        reflectivity:1.0,
+        envMapIntensity:pp.env
       });
+      s.userData.up=m;
+      paintMats.push(m);
     }
     o.material=s.userData.up;
   }else if(nm==='Window'){
     if(!s.userData.up){
       s.userData.up=new T.MeshPhysicalMaterial({
-        name:nm,color:new T.Color(0x0b151e),metalness:.14,roughness:.03,
-        clearcoat:1.0,clearcoatRoughness:.02,reflectivity:1.0,
-        transparent:true,opacity:.36,depthWrite:false,envMapIntensity:2.35,side:s.side
+        name:nm,color:new T.Color(0x07121a),metalness:.18,roughness:.02,
+        clearcoat:1.0,clearcoatRoughness:.015,reflectivity:1.0,
+        transparent:true,opacity:.38,depthWrite:false,envMapIntensity:2.6,side:s.side
       });
     }
     o.material=s.userData.up;
@@ -724,45 +858,64 @@ function upgradeCarMaterial(o){
   }else if(nm==='Light_glass'){
     if(!s.userData.up){
       s.userData.up=new T.MeshPhysicalMaterial({
-        name:nm,color:s.color,metalness:.06,roughness:.04,
-        clearcoat:1.0,clearcoatRoughness:.02,
-        transparent:true,opacity:.42,depthWrite:false,envMapIntensity:2.1,side:s.side
+        name:nm,color:s.color,metalness:.06,roughness:.025,
+        clearcoat:1.0,clearcoatRoughness:.015,reflectivity:1.0,
+        transparent:true,opacity:.44,depthWrite:false,envMapIntensity:2.35,side:s.side
       });
     }
     o.material=s.userData.up;
     o.castShadow=false;
   }else if(nm==='mirror'){
-    s.color.setHex(0xeaf2f8);s.metalness=1.0;s.roughness=.02;s.envMapIntensity=2.5;
+    s.color.setHex(0xf4f8fc);s.metalness=1.0;s.roughness=.015;s.envMapIntensity=2.8;
   }else if(nm==='Caarbon'){
     if(!s.userData.up){
-      s.userData.up=new T.MeshPhysicalMaterial({
-        name:nm,color:s.color,map:s.map,normalMap:s.normalMap,side:s.side,
-        metalness:.28,roughness:.30,clearcoat:.88,clearcoatRoughness:.07,envMapIntensity:1.55
+      const m=new T.MeshPhysicalMaterial({
+        name:nm,color:s.color,map:s.map,normalMap:s.normalMap,
+        normalScale:new T.Vector2(1.55,1.55),side:s.side,
+        metalness:.30,roughness:.28,clearcoat:.96,clearcoatRoughness:.045,envMapIntensity:1.75
       });
+      s.userData.up=m;
     }
     o.material=s.userData.up;
   }else if(nm==='Rim_T'){
-    s.metalness=.92;s.roughness=.14;s.envMapIntensity=1.85;
+    s.metalness=.95;s.roughness=.11;s.envMapIntensity=2.05;boostNormal(s,1.3);
   }else if(nm==='Breaks'){
-    s.metalness=.88;s.roughness=.26;s.envMapIntensity=1.45;
+    s.metalness=.92;s.roughness=.22;s.envMapIntensity=1.60;boostNormal(s,1.5);
   }else if(nm==='Exhaust'){
-    s.metalness=.92;s.roughness=.24;s.envMapIntensity=1.65;
+    s.metalness=.94;s.roughness=.18;s.envMapIntensity=1.90;
   }else if(nm==='Logo'||nm==='Logo_D'){
-    s.metalness=.90;s.roughness=.15;s.envMapIntensity=1.80;
+    s.metalness=.96;s.roughness=.10;s.envMapIntensity=2.15;boostNormal(s,1.4);
   }else if(nm==='Light'){
-    s.metalness=.85;s.roughness=.12;s.envMapIntensity=1.9;
+    s.metalness=.88;s.roughness=.10;s.envMapIntensity=2.0;boostNormal(s,1.3);
   }else if(nm==='tire'){
-    s.metalness=0;s.roughness=.92;s.envMapIntensity=.28;
-  }else if(nm==='RaptorMAT'||nm==='RaptorGrille_F'||nm==='Raptorgrid_a'||nm==='Raptorgrid_B'){
-    s.metalness=.55;s.roughness=.38;s.envMapIntensity=1.25;
+    s.metalness=0;s.roughness=.91;s.envMapIntensity=.26;boostNormal(s,1.85);
+  }else if(nm==='RaptorMAT'){
+    s.metalness=.48;s.roughness=.40;s.envMapIntensity=1.25;
+  }else if(nm==='RaptorGrille_F'||nm==='Raptorgrid_a'||nm==='Raptorgrid_B'){
+    s.metalness=.62;s.roughness=.34;s.envMapIntensity=1.45;boostNormal(s,1.6);
+  }else if(nm==='Suspension'||nm==='RaptorMETAL_ENG'){
+    s.metalness=.84;s.roughness=.24;s.envMapIntensity=1.65;boostNormal(s,1.45);
   }else if(nm==='Leather_Int'){
-    s.metalness=.08;s.roughness=.52;s.envMapIntensity=.8;
+    if(!s.userData.up){
+      s.userData.up=new T.MeshPhysicalMaterial({
+        name:nm,color:s.color,map:s.map,normalMap:s.normalMap,
+        normalScale:new T.Vector2(1.45,1.45),side:s.side,
+        metalness:.06,roughness:.46,clearcoat:.12,clearcoatRoughness:.45,envMapIntensity:.9
+      });
+    }
+    o.material=s.userData.up;
+  }else if(nm==='costuras'){
+    s.metalness=.02;s.roughness=.68;s.envMapIntensity=.6;boostNormal(s,1.9);
+  }else if(nm==='Dashb'){
+    s.emissiveIntensity=1.9;s.roughness=.08;s.envMapIntensity=1.2;
+  }else if(nm==='Int_T'){
+    s.emissiveIntensity=1.25;s.roughness=.28;s.envMapIntensity=1.1;boostNormal(s,1.3);
   }else if(nm==='RaptorINT_cloth'){
-    s.metalness=0;s.roughness=.88;s.envMapIntensity=.45;
+    s.metalness=0;s.roughness=.88;s.envMapIntensity=.42;boostNormal(s,1.4);
   }else if(nm==='INT_Plastic'){
-    s.metalness=.05;s.roughness=.46;s.envMapIntensity=.75;
+    s.metalness=.05;s.roughness=.44;s.envMapIntensity=.78;boostNormal(s,1.35);
   }else{
-    s.envMapIntensity=1.25;
+    s.envMapIntensity=1.35;
   }
 }
 
@@ -786,6 +939,69 @@ async function load(){
   });
   bb=box();const c=bb.getCenter(V());model.position.set(-c.x,-bb.min.y-COM,-c.z);
   car.add(model);car.updateMatrixWorld(true);
+
+  // Enhance calipers (racing red anodized) distinct from ventilated steel brake rotors
+  const calipNames=['Object_438','Object_441','Object_444','Object_447'];
+  caliperMatShared=new T.MeshPhysicalMaterial({
+    name:'RaptorCaliperRed',color:new T.Color(0xb81a14).convertSRGBToLinear(),
+    metalness:.42,roughness:.22,clearcoat:1.0,clearcoatRoughness:.06,envMapIntensity:1.65
+  });
+  calipNames.forEach(nm=>{const o=model.getObjectByName(nm);if(o&&o.isMesh)o.material=caliperMatShared});
+
+  // Auto-classify front headlights vs rear taillights in car-local space
+  const rearExhaustPts=[];
+  const grilleBoxes=[];
+  model.traverse(o=>{
+    if(!o.isMesh||!o.material)return;
+    const nm=o.material.name;
+    if(nm==='Light'){
+      const b=new T.Box3().setFromObject(o),ct=b.getCenter(V());
+      const m=o.material.clone();
+      if(ct.z>0.4){m.emissive=new T.Color(0xfff4e0);frontLightMats.push(m)}
+      else if(ct.z<-0.4){m.emissive=new T.Color(0xff1408);rearLightMats.push(m)}
+      o.material=m;
+    }else if(nm==='RaptorGrille_F'){
+      const b=new T.Box3().setFromObject(o);
+      if(b.getCenter(V()).z>1.6)grilleBoxes.push(b);
+    }else if(nm==='Exhaust'){
+      const b=new T.Box3().setFromObject(o),ct=b.getCenter(V());
+      if(ct.z<-2.0)rearExhaustPts.push({x:ct.x,y:ct.y,z:b.min.z});
+    }
+  });
+  // Place 3 flush amber Raptor R grille marker LEDs inside the front grille
+  if(grilleBoxes.length){
+    const gb=grilleBoxes[0].clone();
+    grilleBoxes.slice(1).forEach(b=>gb.union(b));
+    const gx=(gb.min.x+gb.max.x)*0.5;
+    const gy=gb.min.y+(gb.max.y-gb.min.y)*0.74;
+    const gz=gb.max.z-0.015;
+    const ledGeo=new T.BoxGeometry(0.11,0.022,0.022);
+    const ledMat=new T.MeshStandardMaterial({color:0xff7a12,emissive:0xff6a00,emissiveIntensity:2.2,roughness:.18,metalness:.1});
+    markerMats.push(ledMat);
+    [-0.22,0,0.22].forEach(ox=>{
+      const led=new T.Mesh(ledGeo,ledMat);
+      led.position.set(gx+ox,gy,gz);
+      car.add(led);
+    });
+  }
+  // Twin functional headlight spotlights (illuminating desert road during sunset / night)
+  [-0.78,0.78].forEach(ox=>{
+    const sp=new T.SpotLight(0xfff1d6,0,58,Math.PI/6.5,.58,1.5);
+    sp.position.set(ox,0.22,2.75);
+    sp.target.position.set(ox*0.85,-0.55,18);
+    car.add(sp,sp.target);
+    headSpots.push(sp);
+  });
+  // Anchor twin subtle exhaust tips for heat/vapor puffs
+  if(rearExhaustPts.length>=2){
+    rearExhaustPts.sort((a,b)=>a.z-b.z);
+    exhaustTips.push(V(rearExhaustPts[0].x,rearExhaustPts[0].y,rearExhaustPts[0].z));
+    const opp=rearExhaustPts.find(p=>Math.abs(p.x-rearExhaustPts[0].x)>0.35);
+    if(opp)exhaustTips.push(V(opp.x,opp.y,opp.z));
+  }else{
+    exhaustTips.push(V(-0.62,-0.28,-2.85),V(0.62,-0.28,-2.85));
+  }
+
   const parts=[450,465,468,477].map(i=>{const t=model.getObjectByName('Object_'+i),bx=new T.Box3().setFromObject(t);return{t,c:bx.getCenter(V()),R:(bx.max.y-bx.min.y)/2}});
   parts.sort((p,q)=>q.c.z-p.c.z||q.c.x-p.c.x);
   const calip=[438,441,444,447].map(i=>model.getObjectByName('Object_'+i)).filter(Boolean);
@@ -797,7 +1013,10 @@ async function load(){
     const x0=M*9.81/4/K,L=.34;
     return{i,hub,spin,R:p.R,L,front:i<2,w:0,c:x0,N:0,slip:0,skid:0,p:V(),mount:p.c.clone().setY(p.c.y+L-x0),rest:p.c.y};
   });
-  car.add(cabin);gate=1;setGate();reset();ready=true;$('load').remove();
+  car.add(cabin);gate=1;setGate();reset();ready=true;
+  syncCarLights(false);
+  updateCarReflections(true);
+  $('load').remove();
 }
 load().catch(e=>{$('load').textContent='العربية ما اتحمّلتش: '+e.message;console.error(e)});
 
@@ -832,6 +1051,8 @@ function applyPreset(name){
   dustMat.uniforms.uDustShd.value.set(p.dustShd[0],p.dustShd[1],p.dustShd[2]);
   fin.uniforms.exposure.value=p.exp;
   rebuildEnv();
+  syncCarLights(false);
+  if(ready)updateCarReflections(true);
   syncDockUI();
   savePrefs();
 }
@@ -860,6 +1081,8 @@ function syncDockUI(){
   document.querySelectorAll('[data-q]').forEach(b=>b.classList.toggle('on',b.dataset.q===qualityMode));
   document.querySelectorAll('[data-tod]').forEach(b=>b.classList.toggle('on',b.dataset.tod===todMode));
   document.querySelectorAll('[data-cam]').forEach(b=>b.classList.toggle('on',Number(b.dataset.cam)===camMode));
+  document.querySelectorAll('[data-paint]').forEach(b=>b.classList.toggle('on',b.dataset.paint===paintMode));
+  const lb=$('lightsBtn');if(lb)lb.classList.toggle('on',lightsOn);
   const sh=$('sharp'),sv=$('sharpVal');
   if(sh)sh.value=String(Math.round(sharpAmt*100));
   if(sv)sv.textContent=Math.round(sharpAmt*100)+'%';
@@ -874,6 +1097,8 @@ $('dockToggle').onclick=toggleDock;
 document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{qualityMode=b.dataset.q;resize();syncDockUI();savePrefs()});
 document.querySelectorAll('[data-tod]').forEach(b=>b.onclick=()=>applyPreset(b.dataset.tod));
 document.querySelectorAll('[data-cam]').forEach(b=>b.onclick=()=>{camMode=Number(b.dataset.cam);syncDockUI()});
+document.querySelectorAll('[data-paint]').forEach(b=>b.onclick=()=>applyPaint(b.dataset.paint));
+$('lightsBtn').onclick=()=>{lightsOn=!lightsOn;syncCarLights(false);syncDockUI();savePrefs()};
 $('sharp').oninput=e=>{sharpAmt=Number(e.target.value)/100;fin.uniforms.sharp.value=sharpAmt;$('sharpVal').textContent=e.target.value+'%';savePrefs()};
 syncDockUI();
 
@@ -909,6 +1134,16 @@ function tick(){
     lapT+=dt;const g=gates[gate];ring.position.y=H(g.x,g.z)+3;
     if(Math.hypot(car.position.x-g.x,car.position.z-g.z)<7){if(gate==0){if(!best||lapT<best)best=lapT;lapT=0}gate=(gate+1)%8;setGate()}
     if(Math.abs(car.position.x)>440||Math.abs(car.position.z)>440)reset();
+    probeTimer+=dt;updateCarReflections(false);
+    const braking=Boolean(keys.KeyS||keys.ArrowDown||keys.Space);
+    syncCarLights(braking);
+    const throttling=Boolean(keys.KeyW||keys.ArrowUp);
+    if(throttling&&roadD(car.position.x,car.position.z)>6&&Math.random()<.12){
+      exhaustTips.forEach(tip=>{
+        const wp=local(tip.x,tip.y,tip.z);
+        puff(wp.x,wp.y-.12,wp.z,vel.x*.1+Math.random()*.4-.2,.12+Math.random()*.22,vel.z*.1+Math.random()*.4-.2);
+      });
+    }
     wheels.forEach(w=>{
       w.hub.position.y=w.mount.y-(w.L-w.c);w.hub.rotation.y=w.front?steer:0;w.spin.rotation.x+=w.w*dt;
       if(w.N&&(w.skid>1.2||vel.length()>4&&roadD(w.p.x,w.p.z)>7)){const k=Math.min(3,1+vel.length()/14|0);for(let j=0;j<k;j++)if(Math.random()<.7)puff(w.p.x+Math.random()*.6-.3,w.p.y+.2,w.p.z+Math.random()*.6-.3,vel.x*.18+Math.random()*1.6-.8,.4+Math.random()*1.4,vel.z*.18+Math.random()*1.6-.8)}
@@ -919,7 +1154,7 @@ function tick(){
     dg.attributes.position.needsUpdate=dg.attributes.age.needsUpdate=true;
     {const gy=H(car.position.x,car.position.z);blob.position.set(car.position.x,gy+.065,car.position.z);blob.rotation.y=Math.atan2(2*(car.quaternion.x*car.quaternion.z+car.quaternion.w*car.quaternion.y),1-2*(car.quaternion.x**2+car.quaternion.y**2));blob.material.opacity=.58*cl(1-(car.position.y-gy-1)/2.5,0,1)}
     const f=V(0,0,1).applyQuaternion(car.quaternion).setY(0).normalize();
-    cabin.intensity=camMode==1?.55:0;cam.near=camMode==1?.05:.3;
+    cabin.intensity=camMode==1?.78:0;cam.near=camMode==1?.05:.3;
     if(drag==null)yaw*=1-Math.min(1,dt*3);
     if(camMode==0){const d=f.clone().applyAxisAngle(V(0,1,0),yaw),want=car.position.clone().addScaledVector(d,-8.5);want.y+=2.6;want.y=Math.max(want.y,H(want.x,want.z)+1);cam.position.lerp(want,1-Math.exp(-6*dt));look.copy(car.position).add(V(0,.6,0));cam.lookAt(look)}
     else if(camMode==1){cam.position.copy(local(.45,.82,.2));cam.quaternion.copy(car.quaternion).multiply(new T.Quaternion().setFromEuler(new T.Euler(-.07,Math.PI+yaw,0,'YXZ')))}
