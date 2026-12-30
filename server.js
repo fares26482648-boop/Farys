@@ -34,7 +34,7 @@ const server = createServer((req, res) => {
     return;
   }
 
-  if (url === "/modern_city_block.glb") {
+  if (url === "/modern_city_block.glb" || url === "/Modern_city_block.glb") {
     if (!cityMeta) {
       res.writeHead(404);
       res.end("Not found");
