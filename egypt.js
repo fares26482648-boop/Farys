@@ -710,25 +710,197 @@
     return tex;
   }
 
-  function makeBuildingFacadeTex() {
+  function makeBuildingFacadeTex(maxAniso) {
+    const W = 512, H = 512;
     const c = document.createElement("canvas");
-    c.width = 256;
-    c.height = 256;
+    c.width = W; c.height = H;
     const g = c.getContext("2d");
-    g.fillStyle = "#c8b498";
-    g.fillRect(0, 0, 256, 256);
-    for (let r = 0; r < 8; r++) {
-      for (let col = 0; col < 4; col++) {
-        const x = col * 64 + 12;
-        const y = r * 32 + 7;
-        g.fillStyle = Math.random() < 0.35 ? "#ffd38c" : "#1c2d3d";
-        g.fillRect(x, y, 40, 18);
+    // Warm Egyptian limestone-sandstone stucco facade
+    g.fillStyle = "#cbb596";
+    g.fillRect(0, 0, W, H);
+    // Subtle plaster weathering noise
+    for (let i = 0; i < 6500; i++) {
+      const shade = 175 + Math.floor(Math.random() * 48);
+      g.fillStyle = `rgba(${shade},${shade - 18},${shade - 42},0.35)`;
+      g.fillRect(Math.random() * W, Math.random() * H, 3, 2);
+    }
+    // Floor cornices, recessed windows, balconies & warm lit interiors
+    for (let r = 0; r < 10; r++) {
+      const fy = r * 51;
+      g.fillStyle = "#a38d70";
+      g.fillRect(0, fy, W, 6);
+      g.fillStyle = "#e0cfb2";
+      g.fillRect(0, fy + 6, W, 3);
+      for (let col = 0; col < 6; col++) {
+        const x = col * 85 + 14;
+        const y = fy + 13;
+        // Recessed shadow surround
+        g.fillStyle = "#5c4d3a";
+        g.fillRect(x - 2, y - 2, 58, 30);
+        // Dark reflective tinted glass OR warm evening interior glow
+        const lit = Math.random() < 0.30;
+        const gr = g.createLinearGradient(x, y, x, y + 26);
+        if (lit) {
+          gr.addColorStop(0, "#ffe4aa");
+          gr.addColorStop(1, "#c87b28");
+        } else {
+          gr.addColorStop(0, "#101b28");
+          gr.addColorStop(0.5, "#1f3347");
+          gr.addColorStop(1, "#0d1620");
+        }
+        g.fillStyle = gr;
+        g.fillRect(x, y, 54, 26);
+        // Crisp window mullions
+        g.fillStyle = "#4d453b";
+        g.fillRect(x + 26, y, 2, 26);
+        g.fillRect(x, y + 12, 54, 2);
+        // Balcony ledge & railing every other column
+        if ((col + r) % 2 === 0) {
+          g.fillStyle = "#d9c7a8";
+          g.fillRect(x - 4, y + 26, 62, 4);
+          g.fillStyle = "rgba(40,40,44,0.65)";
+          g.fillRect(x - 3, y + 20, 60, 2);
+        }
       }
     }
     const tex = new T.CanvasTexture(c);
     tex.wrapS = tex.wrapT = T.RepeatWrapping;
+    tex.anisotropy = maxAniso || 4;
     tex.encoding = T.sRGBEncoding;
     return tex;
+  }
+
+  function makePyramidTextures(maxAniso) {
+    const W = 512, H = 512;
+    const c = document.createElement("canvas");
+    c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    const bc = document.createElement("canvas");
+    bc.width = W; bc.height = H;
+    const bg = bc.getContext("2d");
+    g.fillStyle = "#c8a370";
+    g.fillRect(0, 0, W, H);
+    bg.fillStyle = "#808080";
+    bg.fillRect(0, 0, W, H);
+    // Horizontal stepped limestone block courses (iconic Giza silhouette texture!)
+    for (let y = 0; y < H; y += 12) {
+      const shade = 166 + Math.floor(Math.random() * 44);
+      g.fillStyle = `rgb(${shade + 22},${shade - 2},${shade - 40})`;
+      g.fillRect(0, y, W, 11);
+      g.fillStyle = "#6e512f";
+      g.fillRect(0, y + 11, W, 1);
+      bg.fillStyle = "#d0d0d0";
+      bg.fillRect(0, y, W, 9);
+      bg.fillStyle = "#303030";
+      bg.fillRect(0, y + 9, W, 3);
+      for (let x = ((y / 12) % 2) * 14; x < W; x += 28) {
+        const bv = (Math.random() - 0.5) * 26;
+        g.fillStyle = `rgba(${bv > 0 ? 255 : 60},${bv > 0 ? 230 : 40},${bv > 0 ? 180 : 20},0.16)`;
+        g.fillRect(x, y, 27, 11);
+        g.fillStyle = "rgba(65,45,25,0.45)";
+        g.fillRect(x, y, 1, 11);
+      }
+    }
+    const map = new T.CanvasTexture(c);
+    map.wrapS = map.wrapT = T.RepeatWrapping;
+    map.repeat.set(6, 5);
+    map.anisotropy = maxAniso || 4;
+    map.encoding = T.sRGBEncoding;
+    const bump = new T.CanvasTexture(bc);
+    bump.wrapS = bump.wrapT = T.RepeatWrapping;
+    bump.repeat.set(6, 5);
+    bump.anisotropy = maxAniso || 4;
+    return { map, bump };
+  }
+
+  function makeHazardTex() {
+    const c = document.createElement("canvas");
+    c.width = 256; c.height = 64;
+    const g = c.getContext("2d");
+    g.fillStyle = "#f1f5f9";
+    g.fillRect(0, 0, 256, 64);
+    g.fillStyle = "#dc2626";
+    for (let x = -64; x < 320; x += 48) {
+      g.beginPath();
+      g.moveTo(x, 0); g.lineTo(x + 24, 0); g.lineTo(x - 8, 64); g.lineTo(x - 32, 64);
+      g.closePath(); g.fill();
+    }
+    const t = new T.CanvasTexture(c);
+    t.wrapS = t.wrapT = T.RepeatWrapping;
+    t.encoding = T.sRGBEncoding;
+    return t;
+  }
+
+  function makeLatticeTex() {
+    const c = document.createElement("canvas");
+    c.width = 256; c.height = 256;
+    const g = c.getContext("2d");
+    g.fillStyle = "#2b2a29";
+    g.fillRect(0, 0, 256, 256);
+    g.strokeStyle = "#ded6c8";
+    g.lineWidth = 6;
+    for (let i = -256; i < 512; i += 24) {
+      g.beginPath(); g.moveTo(i, 0); g.lineTo(i + 256, 256); g.stroke();
+      g.beginPath(); g.moveTo(i, 256); g.lineTo(i + 256, 0); g.stroke();
+    }
+    const t = new T.CanvasTexture(c);
+    t.wrapS = t.wrapT = T.RepeatWrapping;
+    t.repeat.set(3, 6);
+    t.encoding = T.sRGBEncoding;
+    return t;
+  }
+
+  function makeShopFrontTex() {
+    const c = document.createElement("canvas");
+    c.width = 512; c.height = 192;
+    const g = c.getContext("2d");
+    g.fillStyle = "#dfd6c7";
+    g.fillRect(0, 0, 512, 192);
+    // Warm illuminated convenience store display windows
+    for (const [wx, ww] of [[24, 140], [186, 140], [348, 140]]) {
+      const gr = g.createLinearGradient(wx, 44, wx, 174);
+      gr.addColorStop(0, "#fff2cf");
+      gr.addColorStop(0.6, "#d9b984");
+      gr.addColorStop(1, "#5c4a35");
+      g.fillStyle = gr;
+      g.fillRect(wx, 44, ww, 130);
+      g.strokeStyle = "#1e293b";
+      g.lineWidth = 6;
+      g.strokeRect(wx, 44, ww, 130);
+      // Shelf silhouettes
+      g.fillStyle = "rgba(35,30,26,0.45)";
+      g.fillRect(wx + 12, 128, ww - 24, 10);
+      g.fillRect(wx + 12, 148, ww - 24, 10);
+    }
+    g.fillStyle = "#c92a2a";
+    g.fillRect(0, 0, 512, 32);
+    const t = new T.CanvasTexture(c);
+    t.encoding = T.sRGBEncoding;
+    return t;
+  }
+
+  // Helper: Desert Date Palm Tree (adds iconic unmistakable Egyptian oasis realism!)
+  function makeDesertPalm(lx, lz, y = 0, scale = 1.0, seedX = lx, seedZ = lz) {
+    const grp = new T.Group();
+    grp.position.set(lx, y, lz);
+    const trunkMat = new T.MeshStandardMaterial({ color: 0x6e5134, roughness: 0.96 });
+    const leafMat = new T.MeshStandardMaterial({ color: 0x4b6331, roughness: 0.85, side: T.DoubleSide });
+    const h = 7.5 * scale;
+    const trunk = new T.Mesh(new T.CylinderGeometry(0.18 * scale, 0.36 * scale, h, 7), trunkMat);
+    trunk.position.y = h * 0.5;
+    trunk.rotation.z = (hash2(seedX, seedZ) - 0.5) * 0.14;
+    trunk.castShadow = true;
+    grp.add(trunk);
+    const crownX = Math.sin(trunk.rotation.z) * -h * 0.45;
+    const crownY = h * 0.96;
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      const frond = new T.Mesh(new T.PlaneGeometry(0.95 * scale, 4.2 * scale), leafMat);
+      frond.position.set(crownX + Math.cos(ang) * 1.65 * scale, crownY - 0.25 * scale, Math.sin(ang) * 1.65 * scale);
+      frond.rotation.set(0.85, -ang + Math.PI / 2, 0.18);
+      grp.add(frond);
+    }
+    return grp;
   }
 
   // ---------- Runtime State ----------
@@ -854,10 +1026,10 @@
       vertexColors: true,
       map: sandTex.map,
       bumpMap: sandTex.bump,
-      bumpScale: 0.72,
-      roughness: 0.90,
+      bumpScale: 0.90,
+      roughness: 0.88,
       metalness: 0.02,
-      envMapIntensity: 0.34,
+      envMapIntensity: 0.42,
     });
     terrainMesh = new T.Mesh(geo, terrainMat);
     terrainMesh.receiveShadow = true;
@@ -884,10 +1056,10 @@
     roadMat = new T.MeshStandardMaterial({
       map: hwTex.map,
       bumpMap: hwTex.bump,
-      bumpScale: 0.06,
-      roughness: 0.78,
-      metalness: 0.06,
-      envMapIntensity: 0.62,
+      bumpScale: 0.085,
+      roughness: 0.62,
+      metalness: 0.09,
+      envMapIntensity: 0.95,
       polygonOffset: true,
       polygonOffsetFactor: -1,
       polygonOffsetUnits: -1,
@@ -957,10 +1129,10 @@
     });
 
     buildingMat = new T.MeshStandardMaterial({
-      map: makeBuildingFacadeTex(),
-      roughness: 0.84,
-      metalness: 0.08,
-      envMapIntensity: 0.65,
+      map: makeBuildingFacadeTex(maxAniso),
+      roughness: 0.76,
+      metalness: 0.14,
+      envMapIntensity: 0.95,
     });
 
     rootGroup.add(streamRoadGroup, streamGasGroup, streamCpGroup, streamCityGroup, streamLandmarkGroup);
@@ -1100,16 +1272,45 @@
       }
     }
 
-    // Convenience market building behind canopy (solid OBB collision!)
+    // Convenience market building behind canopy (lit glass storefront + solid OBB collision!)
+    const shopMatArr = new T.MeshStandardMaterial({ map: makeShopFrontTex(), roughness: 0.42, metalness: 0.18 });
+    const shopSideMat = new T.MeshStandardMaterial({ color: 0xd6cab8, roughness: 0.86 });
     const shop = new T.Mesh(
       new T.BoxGeometry(8, 4.4, 18),
-      new T.MeshStandardMaterial({ color: 0xd8d2c8, roughness: 0.82 })
+      [shopSideMat, shopMatArr, shopSideMat, shopSideMat, shopSideMat, shopSideMat]
     );
     shop.position.set(11.5, 2.3, 0);
     shop.castShadow = true;
     g.add(shop);
     const sw = gsToWorld(11.5, 0);
     pushOBBCollider(sw.x, sw.z, gSin, gCos, gCos, -gSin, 9.0, 4.1);
+
+    // Yellow steel safety bollards protecting fuel pump islands
+    const bollardMat = new T.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.35, metalness: 0.5 });
+    for (const bx of [-3.2, 3.2]) {
+      for (const bz of [-6.0, 6.0]) {
+        const bol = new T.Mesh(new T.CylinderGeometry(0.14, 0.14, 1.05, 8), bollardMat);
+        bol.position.set(bx, 0.62, bz);
+        bol.castShadow = true;
+        g.add(bol);
+      }
+    }
+
+    // Subtle warm under-canopy light glow pool on forecourt concrete
+    const glowPool = new T.Mesh(
+      new T.PlaneGeometry(18, 22).rotateX(-Math.PI / 2),
+      new T.MeshBasicMaterial({ color: 0xffd7a0, transparent: true, opacity: 0.14, blending: T.AdditiveBlending, depthWrite: false })
+    );
+    glowPool.position.set(0, 0.19, 0);
+    g.add(glowPool);
+
+    // Crisp painted refueling lane stripes on apron
+    const laneLineMat = new T.MeshBasicMaterial({ color: 0xf8fafc, polygonOffset: true, polygonOffsetFactor: -2 });
+    for (const lx of [-6.2, 0, 6.2]) {
+      const ln = new T.Mesh(new T.PlaneGeometry(0.22, 16).rotateX(-Math.PI / 2), laneLineMat);
+      ln.position.set(lx, 0.18, 0);
+      g.add(ln);
+    }
 
     const shopSign = new T.Mesh(
       new T.BoxGeometry(12, 1.8, 0.35),
@@ -1174,9 +1375,10 @@
     signBoard.position.set(0, 7.65, 0);
     g.add(signBoard);
 
-    // Concrete Jersey barriers on shoulders framing wide 10 m clear inspection lane (+ solid collision!)
+    // Concrete Jersey barriers with authentic red/white hazard chevrons (+ solid collision!)
+    const hazMat = new T.MeshStandardMaterial({ map: makeHazardTex(), roughness: 0.72 });
     for (const bx of [-8.8, -6.2, 6.2, 8.8]) {
-      const bar = new T.Mesh(new T.BoxGeometry(2.2, 1.05, 0.72), concMat);
+      const bar = new T.Mesh(new T.BoxGeometry(2.2, 1.05, 0.72), hazMat);
       bar.position.set(bx, 0.62, -3.2);
       bar.castShadow = true;
       g.add(bar);
@@ -1184,14 +1386,24 @@
       pushOBBCollider(bw.x, bw.z, cSin, cCos, cCos, -cSin, 0.45, 1.15);
     }
 
-    // Guard booth cabin (+ solid collision!)
+    // Guard booth cabin with dark glass inspection windows & rooftop AC (+ solid collision!)
     const booth = new T.Mesh(new T.BoxGeometry(2.8, 3.1, 2.8), whiteMat);
     booth.position.set(10.8, 1.65, 1.2);
     booth.castShadow = true;
     g.add(booth);
-    const roof = new T.Mesh(new T.BoxGeometry(3.4, 0.3, 3.4), steelMat);
+    const winGlass = new T.MeshStandardMaterial({ color: 0x0b1a2a, metalness: 0.55, roughness: 0.08, envMapIntensity: 1.8 });
+    const winF = new T.Mesh(new T.BoxGeometry(2.2, 1.15, 2.88), winGlass);
+    winF.position.set(10.8, 2.05, 1.2);
+    g.add(winF);
+    const winS = new T.Mesh(new T.BoxGeometry(2.88, 1.15, 2.2), winGlass);
+    winS.position.set(10.8, 2.05, 1.2);
+    g.add(winS);
+    const roof = new T.Mesh(new T.BoxGeometry(3.6, 0.28, 3.6), steelMat);
     roof.position.set(10.8, 3.3, 1.2);
     g.add(roof);
+    const acBox = new T.Mesh(new T.BoxGeometry(0.9, 0.55, 0.7), concMat);
+    acBox.position.set(10.8, 3.65, 1.2);
+    g.add(acBox);
     const bthW = cpToWorld(10.8, 1.2);
     pushOBBCollider(bthW.x, bthW.z, cSin, cCos, cCos, -cSin, 1.48, 1.48);
 
@@ -1237,8 +1449,15 @@
     g.position.set(gov.x - originX, 0, gov.z - originZ);
 
     if (gov.landmark === "pyramids") {
-      // Great Pyramids of Giza (right beside the starting view!)
-      const sandMat = new T.MeshStandardMaterial({ color: 0xc9a774, roughness: 0.92, metalness: 0.02 });
+      // Great Pyramids of Giza with realistic stepped limestone courses & bump map!
+      const pTex = makePyramidTextures(16);
+      const sandMat = new T.MeshStandardMaterial({
+        map: pTex.map,
+        bumpMap: pTex.bump,
+        bumpScale: 1.85,
+        roughness: 0.90,
+        metalness: 0.02,
+      });
       const specs = [
         { x: -340, z: -260, base: 230, h: 146 }, // Khufu
         { x: -580, z: -480, base: 215, h: 136 }, // Khafre
@@ -1252,36 +1471,56 @@
         m.castShadow = true;
         m.receiveShadow = true;
         g.add(m);
+        // Subtle weathered limestone plateau plinth apron
+        const basePlinth = new T.Mesh(new T.BoxGeometry(sp.base * 1.06, 5, sp.base * 1.06), sandMat);
+        basePlinth.position.set(sp.x, 0.5, sp.z);
+        basePlinth.receiveShadow = true;
+        g.add(basePlinth);
+      });
+      // Iconic desert date palms flanking Giza plateau approach!
+      [[-95, -60], [-115, -92], [-80, -110], [52, -78], [68, -112]].forEach(([px, pz], idx) => {
+        const wx = gov.x + px, wz = gov.z + pz;
+        g.add(makeDesertPalm(px, pz, terrainHeight(wx, wz), 1.05 + (idx % 3) * 0.14, wx, wz));
       });
     } else if (gov.landmark === "tower") {
-      // Iconic Cairo Tower lotus silhouette
-      const mat = new T.MeshStandardMaterial({ color: 0xd8d2c8, roughness: 0.65, metalness: 0.2 });
-      const shaft = new T.Mesh(new T.CylinderGeometry(8.5, 13.5, 165, 16), mat);
+      // Iconic Cairo Tower with authentic diamond-lattice perforated concrete facade!
+      const latTex = makeLatticeTex();
+      const mat = new T.MeshStandardMaterial({ map: latTex, roughness: 0.65, metalness: 0.18 });
+      const topMat = new T.MeshStandardMaterial({ color: 0xe6dfd3, roughness: 0.55, metalness: 0.25 });
+      const shaft = new T.Mesh(new T.CylinderGeometry(8.5, 13.5, 165, 20), mat);
       shaft.position.set(-140, 82, -160);
+      shaft.castShadow = true;
       g.add(shaft);
-      const lotus = new T.Mesh(new T.CylinderGeometry(16, 8.5, 22, 16), mat);
+      const lotus = new T.Mesh(new T.CylinderGeometry(16, 8.5, 22, 20), topMat);
       lotus.position.set(-140, 168, -160);
       g.add(lotus);
-      const mast = new T.Mesh(new T.CylinderGeometry(0.6, 1.4, 28, 8), mat);
-      mast.position.set(-140, 192, -160);
+      const deck = new T.Mesh(new T.CylinderGeometry(18, 17, 4, 20), topMat);
+      deck.position.set(-140, 179, -160);
+      g.add(deck);
+      const mast = new T.Mesh(new T.CylinderGeometry(0.6, 1.4, 30, 8), topMat);
+      mast.position.set(-140, 196, -160);
       g.add(mast);
     } else if (gov.landmark === "temple") {
-      // Luxor Sandstone Pylon & Twin Obelisks
-      const stone = new T.MeshStandardMaterial({ color: 0xc29c68, roughness: 0.9 });
+      // Luxor Sandstone Pylon & Twin Obelisks with stepped limestone texture
+      const pTex = makePyramidTextures(8);
+      const stone = new T.MeshStandardMaterial({ map: pTex.map, bumpMap: pTex.bump, bumpScale: 0.85, roughness: 0.88 });
       for (const px of [-36, 36]) {
         const pylon = new T.Mesh(new T.BoxGeometry(36, 28, 12), stone);
         pylon.position.set(px - 160, 14, -140);
+        pylon.castShadow = true;
         g.add(pylon);
       }
       for (const ox of [-24, 24]) {
         const ob = new T.Mesh(new T.CylinderGeometry(1.1, 2.2, 26, 4), stone);
         ob.position.set(ox - 160, 13, -122);
+        ob.castShadow = true;
         g.add(ob);
       }
     } else if (gov.landmark === "highdam") {
-      const rock = new T.MeshStandardMaterial({ color: 0x6f685f, roughness: 0.95 });
+      const rock = new T.MeshStandardMaterial({ color: 0x766c5f, roughness: 0.94 });
       const dam = new T.Mesh(new T.BoxGeometry(340, 26, 52), rock);
       dam.position.set(0, 12, 260);
+      dam.castShadow = true;
       g.add(dam);
     }
 
